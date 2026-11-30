@@ -57,6 +57,7 @@ class _AuthState:
         self.mode = "demo"
         self.clock: Callable[[], float] = time.monotonic
         self.failures: dict[str, tuple[int, float]] = {}   # IP -> (échecs, bloquée jusqu'à)
+        self.behind_proxy = False     # X-Forwarded-For lu seulement derrière Caddy (serveur)
         self.lock = threading.Lock()
 
 
@@ -64,9 +65,12 @@ _auth = _AuthState()
 
 
 def configure(user: str, password: str, mode: str = "demo",
-              clock: Callable[[], float] = time.monotonic) -> None:
-    """Appelé au démarrage avec DASHBOARD_USER / DASHBOARD_PASSWORD (jamais journalisés)."""
+              clock: Callable[[], float] = time.monotonic, behind_proxy: bool = False) -> None:
+    """Appelé au démarrage avec DASHBOARD_USER / DASHBOARD_PASSWORD (jamais journalisés).
+    `behind_proxy` : vrai seulement derrière le proxy HTTPS du serveur (TRADEBOT_BEHIND_PROXY=1
+    dans docker-compose.prod.yml)."""
     _auth.user, _auth.password, _auth.mode, _auth.clock = user or "", password or "", mode, clock
+    _auth.behind_proxy = behind_proxy
     _auth.failures = {}
 
 
@@ -74,8 +78,12 @@ def client_ip(request: Request) -> str:
     """Adresse du client. Derrière le proxy local (Caddy, réseau Docker ou 127.0.0.1), la
     dernière adresse de X-Forwarded-For (ajoutée par le proxy) ; sinon l'adresse vue."""
     peer = request.client.host if request.client else ""
+    # audit sécurité du 30 nov. : sur le PC (aucun proxy), n'importe quel programme local
+    # pouvait changer d'adresse fictive à chaque essai via X-Forwarded-For et contourner la
+    # limite d'essais. L'en-tête n'est lu que derrière le proxy du serveur (behind_proxy).
     try:
-        trusted = ipaddress.ip_address(peer).is_private or ipaddress.ip_address(peer).is_loopback
+        trusted = _auth.behind_proxy and (ipaddress.ip_address(peer).is_private
+                                          or ipaddress.ip_address(peer).is_loopback)
     except ValueError:
         trusted = False
     forwarded = request.headers.get("x-forwarded-for", "")

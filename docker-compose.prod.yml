@@ -11,6 +11,9 @@ services:
     env_file:
       - path: .env
         required: true
+    environment:
+      # derrière Caddy (HTTPS) : adresse du client lue dans X-Forwarded-For (anti-force-brute)
+      TRADEBOT_BEHIND_PROXY: "1"
     read_only: true
     tmpfs: [/tmp]
     security_opt: ["no-new-privileges:true"]

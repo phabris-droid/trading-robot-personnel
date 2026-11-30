@@ -61,6 +61,7 @@ def test_owner_from_another_address_passes_during_an_attack(client, clock):
 
 
 def test_client_address_behind_the_local_proxy_comes_from_x_forwarded_for(client, clock):
+    configure(*GOOD, mode="demo", clock=lambda: clock["now"], behind_proxy=True)   # serveur
     via_proxy = TestClient(app, client=("172.18.0.1", 4444))
     direct = TestClient(app, client=("93.184.216.34", 4444))      # adresse publique
     via_proxy.get("/", auth=("admin", "faux"), headers={"X-Forwarded-For": "203.0.113.50"})
@@ -197,3 +198,12 @@ def test_capital_curve_ends_with_the_live_capital():
     assert live == [{"ts": 10, "value": 6000.0}, {"ts": 400, "value": 5993.5}]
     assert points == [{"ts": 10, "value": 6000.0}]                # journal inchangé
     assert dashboard._live_curve([], {"binance": 1.0}, 400) == []   # pas de courbe incomplète
+
+
+def test_forged_x_forwarded_for_is_ignored_without_the_server_proxy(client, clock):
+    """Audit sécurité du 30 nov. : sur le PC (aucun proxy), un programme local changeait
+    d'adresse fictive à chaque essai via X-Forwarded-For : aucune attente imposée."""
+    local = TestClient(app, client=("127.0.0.1", 4444))
+    local.get("/", auth=("admin", "faux"), headers={"X-Forwarded-For": "1.1.1.1"})
+    r = local.get("/", auth=("admin", "faux2"), headers={"X-Forwarded-For": "2.2.2.2"})
+    assert r.status_code == 429                       # même adresse réelle : attente imposée

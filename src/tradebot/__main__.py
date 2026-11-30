@@ -16,7 +16,8 @@ def _start_dashboard(port: int, env: dict, mode: str) -> threading.Thread:
 
     from tradebot.interfaces.dashboard import app, configure
 
-    configure(env.get("DASHBOARD_USER", "admin"), env.get("DASHBOARD_PASSWORD", ""), mode)
+    configure(env.get("DASHBOARD_USER", "admin"), env.get("DASHBOARD_PASSWORD", ""), mode,
+              behind_proxy=os.environ.get("TRADEBOT_BEHIND_PROXY") == "1")
 
     # 127.0.0.1 hors Docker ; le Dockerfile met DASHBOARD_HOST=0.0.0.0 (port publié
     # uniquement sur 127.0.0.1 de l'hôte par docker-compose).
