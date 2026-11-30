@@ -80,6 +80,8 @@ def main() -> int:
     ai = next((a for a in analysts if isinstance(a, ClaudeAdvisor)), None)
     engine = Engine(settings, journal, connectors=_connectors(settings, journal, env),
                     alert=alert, analysts=analysts, news=news)
+    if ai is not None and getattr(ai, "enabled", False):
+        engine.writer = ai.write_event_analysis        # D2 : analyses rédigées par Claude
     telegram.commands = Commands(engine, owner, news, ai, audits_dir=settings.storage.audits_dir)
     telegram.start()
     jobs = Jobs(engine, telegram.send if telegram.enabled else (lambda m: log("info", m)),

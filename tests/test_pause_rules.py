@@ -174,3 +174,54 @@ def test_resume_lifts_every_cause_and_rearms_the_floor(tmp_path):
     assert [c["origin"] for c in eng.pause_causes()] == [rules.PERTE_JOUR]
     assert not eng.breakers.floor_reached("binance") and eng.control["auto"] == []
     assert any("causes levées" in m for _, m in alerts)
+
+
+# --- étape 5 : alerte + analyse détaillée -------------------------------------------------------
+
+class QuoteBroker(Broker):
+    def quote(self, symbol):
+        return 99.9, 100.1
+
+
+def test_every_event_sends_a_detailed_analysis_with_the_commands(tmp_path):
+    broker = QuoteBroker(FALLING)
+    eng, journal, alerts = _engine(tmp_path, broker)
+    eng.equity["binance"] = 900.0
+    journal.save_equity("binance", 1000.0, ts=NOW - 86_400)
+    eng._breaker_events("binance", ["regle1"])
+    text = alerts[-1][1]
+    for part in ("ÉVÉNEMENT", "Cause", "Capital binance : 900.00 (départ 1000.00, -100.00 $",
+                 "Baisse depuis le plus haut", "RSI 14", "ATR 14", "volume",
+                 "Positions ouvertes", "Pause : oui", "Suite", "/ouvrir", "ARRÊT"):
+        assert part in text, part
+    assert eng.analyses()[0]["type"] == "regle1"
+
+
+def test_same_alert_is_not_repeated_within_the_anti_spam_period(tmp_path):
+    broker = QuoteBroker(FALLING)
+    eng, journal, alerts = _engine(tmp_path, broker)
+    eng._breaker_events("binance", ["plancher"])
+    eng._breaker_events("binance", ["plancher"])
+    assert sum("PLANCHER" in m for _, m in alerts) == 1
+
+
+def test_claude_writes_the_analysis_when_available_and_history_survives_restart(tmp_path):
+    broker = QuoteBroker(FALLING)
+    eng, journal, alerts = _engine(tmp_path, broker)
+    seen = []
+    eng.writer = lambda facts: (seen.append(facts), "Analyse rédigée par l'IA.")[1]
+    eng._breaker_events("binance", ["regle1"])
+    assert "Analyse rédigée par l'IA." in alerts[-1][1] and "Cause" in seen[0]
+    restarted, _, _ = _engine(tmp_path, broker, journal=journal)
+    assert restarted.analyses()[0]["type"] == "regle1"
+
+
+def test_analysis_falls_back_to_calculations_when_the_ai_fails(tmp_path):
+    broker = QuoteBroker(FALLING)
+    eng, journal, alerts = _engine(tmp_path, broker)
+
+    def broken(facts):
+        raise RuntimeError("API en panne")
+    eng.writer = broken
+    eng._breaker_events("binance", ["regle1"])
+    assert "Cause" in alerts[-1][1] and "RSI 14" in alerts[-1][1]

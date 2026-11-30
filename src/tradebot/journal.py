@@ -493,6 +493,12 @@ class Journal:
                           "WHERE d.blocked = 1 AND s.candle_ts >= ? ORDER BY s.candle_ts",
                           (int(since_ts),))
 
+    def recent_decisions(self, market: str, limit: int = 5) -> list[dict]:
+        """Dernières décisions du robot sur un marché (analyse des alertes, D2)."""
+        return self._read("SELECT advisor, blocked, reason, candle_ts FROM decisions "
+                          "WHERE market=? ORDER BY created_ts DESC, rowid DESC LIMIT ?",
+                          (market, int(limit)))
+
     def decisions_for(self, market: str, candle_ts: int) -> list[dict]:
         """Avis des conseillers sur une bougie (analyse des pertes)."""
         return self._read("SELECT advisor, blocked, reason FROM decisions WHERE market=? AND "

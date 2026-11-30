@@ -33,6 +33,7 @@ from contextlib import suppress
 from typing import Any
 
 from tradebot.brokers.base import PositionInconsistent
+from tradebot.analysts import event_report
 from tradebot.analysts.base import AdvisorContext, run_chain
 from tradebot.analysts.news_watch import ALERT_AFTER_FAILURES
 from tradebot.execution.orders import open_trade, record_position, resolve_uncertain
@@ -88,6 +89,9 @@ class Engine:
         self._rule_checked: dict[str, int] = {}   # D2 : dernière bougie testée par cause
         self._legacy_checked = False              # D2 : ancien arrêt de sécurité converti
         self._rule_alert_ts: dict[str, float] = {}   # D2 : anti-répétition
+        # D2 : rédaction des analyses par Claude (None = calculs seuls)
+        self.writer: Callable[[str], str | None] | None = None
+        self._analyses: list[dict] = self._load_analyses()
         if threading.current_thread() is threading.main_thread():
             signal.signal(signal.SIGTERM, self._on_sigterm)
 
@@ -716,16 +720,45 @@ class Engine:
         return [m.symbol for m in self.settings.markets
                 if m.enabled and m.platform == platform]
 
-    def _rule_alert(self, level: str, kind: str, target: str, message: str) -> None:
-        """Anti-répétition : au plus une alerte du même type pour la même cible par
-        alert_min_interval_minutes."""
+    def _event(self, level: str, kind: str, target: str, title: str, platform: str,
+               markets: list[str], cause: str, next_step: str) -> None:
+        """Alerte + analyse détaillée (Telegram et historique du tableau de bord), avec
+        anti-répétition par type et par cible."""
         key = f"regle:{kind}:{target}"
         now = self._clock()
         last = self._rule_alert_ts.get(key)
-        if last is not None and now - last < self.settings.risk.rules.alert_min_interval_minutes * 60:
+        if last is not None and \
+                now - last < self.settings.risk.rules.alert_min_interval_minutes * 60:
             return
         self._rule_alert_ts[key] = now
-        self.alert(level, message)
+        try:
+            text = event_report.report(self, title, platform, markets, cause, next_step,
+                                       self.writer)
+        except Exception as exc:  # noqa: BLE001 - l'alerte part toujours, même sans analyse
+            text = f"ÉVÉNEMENT : {title}\nCause : {cause}\nSuite : {next_step} " \
+                   f"(analyse indisponible : {type(exc).__name__})"
+        self._save_analysis(kind, title, text)
+        self.alert(level, text)
+
+    def _save_analysis(self, kind: str, title: str, text: str) -> None:
+        """Historique des analyses consultable au tableau de bord (50 dernières)."""
+        with self._lock:
+            self._analyses = (self._analyses + [{"ts": self._clock(), "type": kind,
+                                                 "titre": title, "texte": text}])[-50:]
+            data = json.dumps(self._analyses)
+        self._j("set_state", "analyses", data)
+
+    def _load_analyses(self) -> list[dict]:
+        raw = self._j("get_state", "analyses")
+        try:
+            data = json.loads(raw) if raw else []
+        except ValueError:
+            return []
+        return [a for a in data if isinstance(a, dict)][-50:] if isinstance(data, list) else []
+
+    def analyses(self) -> list[dict]:
+        with self._lock:
+            return list(reversed(self._analyses))
 
     def _rule1(self, platform: str) -> None:
         """Règle 1 : baisse >= max_drawdown_pct -> pause des entrées de chaque marché de la
@@ -735,24 +768,27 @@ class Engine:
                   f"(seuil {self.settings.risk.max_drawdown_pct:g} %)")
         added = [m for m in self._platform_markets(platform)
                  if self._add_cause(rules.REGLE1, platform, m, reason)]
-        self._rule_alert("critical", "regle1", platform,
-                         f"{platform} : RÈGLE 1 — {reason}. Nouvelles entrées en pause "
-                         f"({', '.join(added) or 'déjà en pause'}). Aucune position fermée : les "
-                         "stops restent chez la plateforme. Reprise automatique de chaque marché "
-                         "quand sa baisse s'arrête (test à chaque bougie).")
+        self._event("critical", "regle1", platform, f"{platform} : RÈGLE 1 — perte de "
+                    f"{self.settings.risk.max_drawdown_pct:g} % atteinte", platform,
+                    self._platform_markets(platform), reason,
+                    f"nouvelles entrées en pause ({', '.join(added) or 'déjà en pause'}) ; "
+                    "aucune position fermée, les stops restent chez la plateforme ; reprise "
+                    "automatique de chaque marché quand sa baisse s'arrête (test à chaque "
+                    "bougie 1 h)")
 
     def _floor(self, platform: str) -> None:
         """Plancher : pause de toute la plateforme, SANS reprise automatique. Le robot peut
         recommander l'arrêt d'urgence, jamais l'exécuter."""
         reason = self.breakers.floor_reached(platform) or "plancher atteint"
         self._add_cause(rules.PLANCHER, platform, rules.ALL_MARKETS, reason)
-        self._rule_alert("critical", "plancher", platform,
-                         f"⚠️ {platform} : PLANCHER DE SÉCURITÉ — {reason} (seuil "
-                         f"{self.settings.risk.rules.floor_pct:g} %). Entrées en pause sans reprise "
-                         "automatique : seul ▶ Reprendre la lève. Aucune position fermée. "
-                         "Recommandation : si la baisse continue ou si vous doutez de la "
-                         "stratégie, envisagez ■ ARRÊT D'URGENCE (fermeture de tout) — le robot "
-                         "ne le déclenchera jamais lui-même.")
+        self._event("critical", "plancher", platform,
+                    f"⚠️ {platform} : PLANCHER DE SÉCURITÉ atteint (seuil "
+                    f"{self.settings.risk.rules.floor_pct:g} %)", platform,
+                    self._platform_markets(platform), reason,
+                    "entrées en pause sans reprise automatique : seul ▶ Reprendre la lève ; "
+                    "aucune position fermée. Recommandation : si la baisse continue ou si vous "
+                    "doutez de la stratégie, envisagez ■ ARRÊT D'URGENCE (fermeture de tout) — "
+                    "le robot ne le déclenchera jamais lui-même")
 
     def _apply_rules(self, now: int) -> None:
         """Étape « règles » du cycle : conversion d'un ancien arrêt de sécurité, reprise
@@ -813,15 +849,17 @@ class Engine:
                     ("baisse arrêtée : " if stopped else "baisse qui continue : ") + detail)
             if not stopped:
                 if c["origin"] == rules.REGLE2 and c.get("until") is not None:
-                    self._rule_alert("warning", "regle2_continue", c["market"],
-                                     f"{c['market']} : RÈGLE 2 — journée de pause terminée mais la "
-                                     f"baisse continue ({detail}) : reste en pause, nouveau test "
-                                     "à chaque bougie.")
+                    self._event("warning", "regle2_continue", c["market"],
+                                f"{c['market']} : RÈGLE 2 — la baisse continue", c["platform"],
+                                [c["market"]], f"journée de pause terminée ; {detail}",
+                                "reste en pause ; nouveau test « baisse arrêtée » à chaque "
+                                "bougie 1 h")
                 continue
             self._remove_cause(c["origin"], c["platform"], c["market"])
             others = self.auto_causes(c["market"], c["platform"])
             blocked = bool(others or self.control["paused"] or self.control["emergency"]
                            or c["market"] in self.paused)
+            self._save_analysis("reprise", f"{c['market']} : {c['origin']} levée", detail)
             self.alert("info", f"{c['market']} : {c['origin']} levée — baisse arrêtée ({detail}). "
                                + ("Le marché reste en pause : "
                                   + ", ".join(sorted({o['origin'] for o in others}
@@ -873,11 +911,12 @@ class Engine:
         added = [m for m in markets if self._add_cause(rules.REGLE2, platform, m, reason, until)]
         if added:
             hours = self.settings.risk.rules.down_days_pause_hours
-            self._rule_alert("critical", "regle2", ",".join(added),
-                             f"RÈGLE 2 — {reason} : entrées en pause sur {', '.join(added)} "
-                             f"pendant {hours:g} h, puis test « baisse arrêtée » avant toute "
-                             "reprise. Aucune position fermée. Ouverture forcée possible : "
-                             "/ouvrir <actif>.")
+            self._event("critical", "regle2", ",".join(added),
+                        f"RÈGLE 2 — {self.settings.risk.rules.down_days} jours de baisse "
+                        "d'affilée", platform, added, reason,
+                        f"entrées en pause sur {', '.join(added)} pendant {hours:g} h, puis test "
+                        "« baisse arrêtée » avant toute reprise ; aucune position fermée ; "
+                        "ouverture forcée possible : /ouvrir <actif>")
 
     def _size(self, market, broker, sig) -> tuple[float, str]:
         equity = self.equity.get(market.platform)
