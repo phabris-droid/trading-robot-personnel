@@ -46,6 +46,31 @@ def pnl_summary(journal, now: float) -> dict:
             "reussite_pct": round(len(wins) / len(trades) * 100, 1) if trades else None}
 
 
+def status_message(engine) -> str:
+    """/statut (D2) : état, causes de pause actives avec leur origine, positions et stops."""
+    lines = [f"Mode {engine.settings.mode.upper()} — {engine.status()}",
+             f"Plateformes connectées : {', '.join(sorted(engine.brokers)) or 'aucune'}"]
+    causes = engine.pause_causes() if hasattr(engine, "pause_causes") else []
+    if causes:
+        lines.append("Causes de pause :")
+        for c in causes:
+            lift = "reprise automatique possible" if c["auto"] else "▶ Reprendre nécessaire"
+            lines.append(f"• {c['origin']} — {c['cible']} : {c['reason'][:120]} ({lift})")
+    else:
+        lines.append("Causes de pause : aucune")
+    rows = engine.open_positions()
+    lines.append(f"Positions ouvertes : {len(rows)}")
+    for r in rows:
+        lines.append(f"• {r['market']} {'achat' if r['side'] == 'buy' else 'vente'} "
+                     f"{r['qty']:g} — entrée {r['entry']:.6g}, stop {r['stop']:.6g} "
+                     f"(chez la plateforme), objectif {r['target']:.6g}")
+    sugg = engine.suggestions() if hasattr(engine, "suggestions") else []
+    if sugg:
+        lines.append("Suggestions à valider : " + ", ".join(
+            f"{s['id']} ({s['market']})" for s in sugg) + " → /valider <id>")
+    return "\n".join(lines)
+
+
 def life_message(engine) -> str:
     """/vie : capital, positions, P&L du jour et de 7 jours."""
     now = engine.now()

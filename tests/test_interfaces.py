@@ -149,17 +149,48 @@ def test_pause_and_resume_commands(engine, clock):
     assert engine.status() == "actif"
 
 
-def test_emergency_requires_confirmation_within_60_seconds(engine, clock):
+def test_emergency_requires_typing_arret_within_60_seconds(engine, clock):
+    """D2 : même confirmation que le tableau de bord : /urgence puis taper ARRÊT (60 s).
+    /confirmer ne déclenche JAMAIS l'arrêt d'urgence."""
     cmd = Commands(engine, OWNER, clock=lambda: clock["now"])
-    assert "Aucun arrêt" in cmd.handle(OWNER, "/confirmer")[0]        # rien demandé
+    assert "Aucun arrêt" in cmd.handle(OWNER, "ARRÊT")[0]              # rien demandé
+    assert "ARRÊT" in cmd.handle(OWNER, "/urgence")[0]
+    cmd.handle(OWNER, "/confirmer")                                     # ne suffit pas
+    assert engine.control["emergency"] is False
     cmd.handle(OWNER, "/urgence")
     clock["now"] += 61
-    assert "délai" in cmd.handle(OWNER, "/confirmer")[0]
+    assert "délai" in cmd.handle(OWNER, "ARRÊT")[0]
     assert engine.control["emergency"] is False
     cmd.handle(OWNER, "/urgence")
     clock["now"] += 30
-    assert "ARRÊT D'URGENCE" in cmd.handle(OWNER, "/confirmer")[0]
+    assert "ARRÊT D'URGENCE" in cmd.handle(OWNER, "arret")[0]
     assert engine.control["emergency"] is True
+
+
+def test_ouvrir_asks_confirmation_then_queues_a_forced_open(engine, clock):
+    cmd = Commands(engine, OWNER, clock=lambda: clock["now"])
+    assert "Usage" in cmd.handle(OWNER, "/ouvrir")[0]
+    assert "/confirmer" in cmd.handle(OWNER, "/ouvrir eurusd vente")[0]
+    assert engine._requests == []                                       # rien sans confirmation
+    assert "prochain cycle" in cmd.handle(OWNER, "/confirmer")[0]
+    assert engine._requests == [{"type": "ouvrir", "symbol": "EURUSD", "side": "sell"}]
+    cmd.handle(OWNER, "/ouvrir BTCUSDT")
+    clock["now"] += 61
+    assert "Rien à confirmer" in cmd.handle(OWNER, "/confirmer")[0]
+
+
+def test_statut_shows_pause_causes_with_their_origin(engine, clock):
+    cmd = Commands(engine, OWNER, clock=lambda: clock["now"])
+    engine.pause_entries("commande /pause")
+    engine._add_cause("plancher", "binance", "*", "baisse de 21 %")
+    text = "\n".join(cmd.handle(OWNER, "/statut"))
+    assert "manuelle" in text and "plancher" in text and "▶ Reprendre nécessaire" in text
+    assert "Positions ouvertes : 0" in text
+
+
+def test_valider_unknown_suggestion_lists_the_waiting_ones(engine, clock):
+    cmd = Commands(engine, OWNER, clock=lambda: clock["now"])
+    assert "aucune" in cmd.handle(OWNER, "/valider S9")[0]
 
 
 class FakeBot:

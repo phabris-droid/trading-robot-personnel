@@ -1,6 +1,7 @@
 """Telegram (CDC §7, §8) — commandes acceptées UNIQUEMENT depuis TELEGRAM_OWNER_CHAT_ID :
 /statut /positions /trades /pnl /vie /rapport /news /agenda /audit /pret /pause /reprendre
-/urgence puis /confirmer (60 s) /aide.
+/urgence puis taper ARRÊT (60 s, même confirmation que le tableau de bord) ;
+/ouvrir <actif> [achat|vente] et /valider <suggestion>, puis /confirmer (60 s) ; /aide.
 
 Notifications automatiques (via `Notifier.send`) : ouvertures et fermetures, blocages par un
 analyste, annonces majeures 1 h avant, disjoncteurs, erreurs, robot muet depuis 5 min.
@@ -28,7 +29,10 @@ CONFIRM_WINDOW_S = 60
 NO_PREVIEW = LinkPreviewOptions(is_disabled=True)
 
 HELP = ("/statut /positions /trades /pnl /vie /rapport /news /agenda /audit /pret "
-        "/pause /reprendre /urgence (puis /confirmer sous 60 s)")
+        "/pause /reprendre /urgence (puis taper ARRÊT sous 60 s) "
+        "/ouvrir <actif> [achat|vente] /valider <S…> (puis /confirmer sous 60 s)")
+SIDES = {"achat": "buy", "buy": "buy", "vente": "sell", "sell": "sell"}
+URGENCE_WORDS = {"arrêt", "arret"}       # même confirmation que le tableau de bord (D2)
 
 
 def split_message(text: str, limit: int = TELEGRAM_LIMIT) -> list[str]:
@@ -54,6 +58,7 @@ class Commands:
         self.audits_dir, self.validation_path = audits_dir, validation_path
         self._clock = clock
         self._urgence_requested_at: float | None = None
+        self._pending: tuple[float, str, tuple] | None = None   # /ouvrir ou /valider à confirmer
 
     def handle(self, chat_id: str | int, text: str, user_id: str | int | None = None) -> list[str]:
         """Réponses à envoyer. Toute commande d'un autre chat, ou d'un autre utilisateur
@@ -62,13 +67,21 @@ class Commands:
             return []
         if user_id is not None and str(user_id) != self.owner:
             return []
-        cmd = (text or "").strip().split()[0].split("@")[0].lower() if text.strip() else ""
+        words = (text or "").strip().split()
+        cmd = words[0].split("@")[0].lower() if words else ""
+        args = words[1:]
         e = self.engine
         now = self._clock()
-        if cmd == "/statut":
-            reply = (f"Mode {e.settings.mode.upper()} — {e.status()}\n"
-                     f"Plateformes connectées : {', '.join(sorted(e.brokers)) or 'aucune'}\n"
-                     f"Positions ouvertes : {len(e.open_positions())}")
+        if cmd in URGENCE_WORDS:
+            asked = self._urgence_requested_at
+            self._urgence_requested_at = None
+            if asked is None or now - asked > CONFIRM_WINDOW_S:
+                reply = "Aucun arrêt d'urgence à confirmer (ou délai de 60 s dépassé)."
+            else:
+                e.request_emergency_stop("Telegram /urgence + ARRÊT")
+                reply = "ARRÊT D'URGENCE lancé : fermeture de toutes les positions."
+        elif cmd == "/statut":
+            reply = reports.status_message(e)
         elif cmd == "/positions":
             reply = reports.positions_message(e)
         elif cmd == "/trades":
@@ -100,16 +113,42 @@ class Commands:
                      else "Entrées reprises.")
         elif cmd == "/urgence":
             self._urgence_requested_at = now
-            reply = ("⚠️ Fermer TOUTES les positions ? Envoyez /confirmer dans les "
-                     f"{CONFIRM_WINDOW_S} secondes.")
-        elif cmd == "/confirmer":
-            asked = self._urgence_requested_at
-            self._urgence_requested_at = None
-            if asked is None or now - asked > CONFIRM_WINDOW_S:
-                reply = "Aucun arrêt d'urgence à confirmer (ou délai de 60 s dépassé)."
+            reply = ("⚠️ ARRÊT D'URGENCE : fermer TOUTES les positions au prix du marché ? "
+                     f"Tapez ARRÊT dans les {CONFIRM_WINDOW_S} secondes pour confirmer.")
+        elif cmd == "/ouvrir":
+            if not args:
+                reply = "Usage : /ouvrir <actif> [achat|vente] — ex. /ouvrir EURUSD vente"
             else:
-                e.request_emergency_stop("Telegram /urgence + /confirmer")
-                reply = "ARRÊT D'URGENCE lancé : fermeture de toutes les positions."
+                side = SIDES.get(args[1].lower(), "") if len(args) > 1 else "buy"
+                if not side:
+                    reply = "Sens inconnu : achat ou vente."
+                else:
+                    self._pending = (now, "ouvrir", (args[0].upper(), side))
+                    reply = (f"Ouverture forcée de {args[0].upper()} "
+                             f"({'achat' if side == 'buy' else 'vente'}) pendant la pause, dans le "
+                             "respect des limites (taille, positions max, mode). La pause reste "
+                             f"active pour le reste. Envoyez /confirmer dans les "
+                             f"{CONFIRM_WINDOW_S} secondes.")
+        elif cmd == "/valider":
+            sugg = {s["id"]: s for s in e.suggestions()}
+            sid = args[0].upper() if args else ""
+            if sid not in sugg:
+                reply = ("Suggestion introuvable. En attente : " + (", ".join(
+                    f"{k} ({v['market']} : {v['text'][:60]})" for k, v in sugg.items())
+                    or "aucune"))
+            else:
+                self._pending = (now, "valider", (sid,))
+                reply = (f"Appliquer {sid} — {sugg[sid]['market']} : {sugg[sid]['text']} ? "
+                         f"Envoyez /confirmer dans les {CONFIRM_WINDOW_S} secondes.")
+        elif cmd == "/confirmer":
+            pending, self._pending = self._pending, None
+            if pending is None or now - pending[0] > CONFIRM_WINDOW_S:
+                reply = ("Rien à confirmer (ou délai de 60 s dépassé). Pour l'arrêt d'urgence : "
+                         "/urgence puis tapez ARRÊT.")
+            elif pending[1] == "ouvrir":
+                reply = e.request_forced_open(*pending[2])
+            else:
+                reply = e.validate_suggestion(*pending[2])
         else:
             reply = f"Commandes : {HELP}"
         return split_message(reply)
