@@ -689,3 +689,15 @@ def test_unreadable_confirmation_falls_back_to_the_open_positions(mock, cap, clo
     assert confirms.call_count >= 3 and listing.call_count >= 1
     assert cap.position("D7")["client_id"] == "EURUSD-1"
     assert "D7" not in [p["deal_id"] for p in cap.manual_positions()]
+
+
+def test_reappeared_position_can_be_closed_by_an_emergency(mock, cap):
+    """Audit du 30 nov. : position du robot déclarée fermée puis réapparue (M8) : l'arrêt
+    d'urgence la reprend et la ferme."""
+    _open(mock, cap)
+    cap._positions["D1"].status = "closed"
+    delete = mock.delete(host=HOST, path="/api/v1/positions/D1").respond(
+        json={"dealReference": "c_1"})
+    _confirm(mock, ref="c_1")
+    cap.close_reappeared("D1")
+    assert delete.call_count == 1

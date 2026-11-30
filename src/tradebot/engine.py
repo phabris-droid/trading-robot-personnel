@@ -608,9 +608,44 @@ class Engine:
                                       f"{self.settings.risk.equity_drop_confirm_pct:g} % à "
                                       "confirmer au prochain cycle", key=f"confirm:{platform}")
 
+    def _close_orphans(self, name: str, broker, reason: str) -> list[str]:
+        """Audit du 30 nov. : l'arrêt d'urgence et l'arrêt de sécurité fermaient seulement les
+        positions du journal. Ferme aussi les positions DU ROBOT absentes du journal : suivies
+        par la plateforme (journal qui a refusé l'écriture) ou réapparues chez Capital.com après
+        2 absences (M8). Les positions ouvertes à la main ne sont jamais touchées (CDC §6).
+        Renvoie les marchés encore ouverts (nouvel essai au cycle suivant)."""
+        known = {r["id"] for r in self._open_rows()}
+        orphans = [(p["id"], p["symbol"], False) for p in broker.positions()
+                   if p.get("status") != "closed" and p["id"] not in known]
+        if hasattr(broker, "reappeared_positions"):
+            try:
+                orphans += [(p["deal_id"], p["epic"], True) for p in broker.reappeared_positions()]
+            except Exception as exc:  # noqa: BLE001
+                self.alert("error", f"{name} : positions réapparues illisibles ({exc})",
+                           key=f"orphelins:{name}")
+                return [f"{name} (liste illisible)"]
+        remaining = []
+        for pid, market, reappeared in orphans:
+            try:
+                if reappeared:
+                    broker.close_reappeared(pid)
+                else:
+                    broker.close_position(pid)
+                self.alert("critical", f"{market} : position {pid} du robot absente du journal "
+                                       f"fermée ({reason})", key=f"orphelin:{pid}")
+            except Exception as exc:  # noqa: BLE001
+                remaining.append(market)
+                self.alert("error", f"{market} : position {pid} du robot hors journal, fermeture "
+                                    f"impossible ({exc}) — nouvel essai au prochain cycle",
+                           key=f"orphelin:{pid}")
+        return remaining
+
     def _safety_close(self) -> None:
         """Arrêt de sécurité : toutes les positions de la plateforme sont fermées ; en cas
         d'échec, nouvel essai à chaque cycle jusqu'à ce que tout soit fermé."""
+        for name, broker in self.brokers.items():
+            if self.breakers.safety_stopped(name):
+                self._close_orphans(name, broker, "arrêt de sécurité")
         for row in self._open_rows():
             name = row["platform"]
             broker = self.brokers.get(name)
@@ -803,7 +838,9 @@ class Engine:
                 # nouvel essai au prochain cycle (alerte groupée toutes les N tentatives)
                 self.alert("error", f"{row['market']} : fermeture d'urgence impossible ({exc})",
                            key=f"urgence:{row['id']}")
-        remaining = self._open_rows()
+        orphans = [m for name, broker in self.brokers.items()
+                   for m in self._close_orphans(name, broker, "arrêt d'urgence")]
+        remaining = self._open_rows() + [{"market": m} for m in orphans]
         uncertain = self._j("orders", "uncertain")
         if uncertain is None or uncertain:
             # m1 : un ordre incertain cache peut-être une position : jamais « terminé » avant

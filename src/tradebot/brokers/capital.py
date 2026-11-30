@@ -686,6 +686,13 @@ class CapitalCFD(Broker):
         closed = {pid for pid, p in self._positions.items() if p.status == "closed"}
         return [p for p in self._open_on_platform() if p["deal_id"] in closed]
 
+    def close_reappeared(self, position_id: str) -> None:
+        """Arrêt d'urgence ou de sécurité (audit du 30 nov.) : une position du robot déclarée
+        fermée puis réapparue est de nouveau suivie, puis fermée comme les autres."""
+        pos = self._positions[position_id]
+        pos.status = "open"
+        self.close_position(position_id)
+
     def adopt_journal_row(self, row: dict) -> None:
         """Reprend une position ouverte du journal après un redémarrage."""
         self._positions[row["id"]] = CapitalPosition(

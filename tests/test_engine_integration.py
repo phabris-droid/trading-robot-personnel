@@ -1173,3 +1173,31 @@ def test_news_source_alert_only_after_two_missed_refreshes(tmp_path):
     eng.news.failures = {"https://a.example/rss": 2}
     eng._refresh_news()
     assert [m for m in alerts if "a.example" in m and "indisponible" in m]
+
+
+def test_emergency_also_closes_robot_positions_missing_from_the_journal(tmp_path):
+    """Audit trading du 30 nov. : l'arrêt d'urgence ne fermait que les positions du journal.
+    Une position DU ROBOT suivie par la plateforme mais absente du journal (écriture refusée)
+    est désormais fermée aussi, et l'arrêt n'est déclaré terminé qu'ensuite."""
+    broker, eng, journal, alerts = _with_positions(tmp_path, n=1)
+    broker._create("orphan", "SOLUSDT", "buy", 1.0, 1.0, 1e6)       # jamais journalisée
+    eng.request_emergency_stop("test")
+    eng.cycle()
+    assert broker.pos["orphan"]["closed"] is True and broker.pos["u0"]["closed"] is True
+    assert eng.control["emergency"] is False
+    assert any("absente du journal" in msg for _, msg in alerts)
+
+
+def test_emergency_is_not_finished_while_an_orphan_cannot_be_closed(tmp_path):
+    broker, eng, journal, alerts = _with_positions(tmp_path, n=0)
+    broker._create("orphan", "SOLUSDT", "buy", 1.0, 1.0, 1e6)
+    real_close = broker.close_position
+
+    def refuse(pid):
+        if pid == "orphan":
+            raise ConnectionError("panne")
+        real_close(pid)
+    broker.close_position = refuse
+    eng.request_emergency_stop("test")
+    eng.cycle()
+    assert eng.control["emergency"] is True                  # nouvel essai au prochain cycle
