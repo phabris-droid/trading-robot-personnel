@@ -224,14 +224,17 @@ class Breakers:
 
     # --- contrôles d'entrée -------------------------------------------------------------------
 
-    def can_enter(self, platform: str, open_rows: list[dict], trades_today: int) -> str | None:
-        """Raison du refus d'une nouvelle entrée, ou None si elle est permise."""
+    def can_enter(self, platform: str, open_rows: list[dict], trades_today: int,
+                  forced: bool = False) -> str | None:
+        """Raison du refus d'une nouvelle entrée, ou None si elle est permise. `forced` :
+        ouverture forcée par le propriétaire (D2) : la pause « perte du jour » ne bloque pas,
+        toutes les LIMITES restent (positions, forex, trades du jour, état illisible)."""
         s = self._state(platform)
         if platform in self.unknown:
             return "état des disjoncteurs inconnu (journal illisible) : entrées refusées"
         if s.safety_stop:
             return f"état prudent ({s.safety_stop}) : ▶ Reprendre après vérification"
-        if s.paused_day == utc_day(self._clock()):
+        if s.paused_day == utc_day(self._clock()) and not forced:
             return f"perte du jour >= {self.risk.daily_loss_pct:g} % : reprise demain (UTC)"
         if len(open_rows) >= self.risk.max_open_positions:
             return f"{self.risk.max_open_positions} positions maximum, toutes plateformes"

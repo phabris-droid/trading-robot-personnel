@@ -1231,3 +1231,71 @@ def test_uncertain_buy_value_prevents_a_false_safety_stop(tmp_path):
         eng._read_equity()
     assert not eng.breakers.floor_reached("binance")
     assert not [c for c in eng.pause_causes() if c["origin"] in ("règle 1", "plancher")]
+
+
+# --- décision D2 : règle 3 (hausse) et ouverture forcée -----------------------------------------
+
+def test_rule_3_suggests_and_applies_only_after_validation(tmp_path):
+    """+10 % : suggestions envoyées, RIEN d'exécuté ; après validation, le moteur déplace le
+    stop au cycle suivant (jamais en arrière)."""
+    broker, eng, journal, alerts = _with_positions(tmp_path, n=1)
+    row = journal.open_positions()[0]
+    moved = []
+    broker.update_stop = lambda pid, new: (moved.append((pid, new)), "replaced")[1]
+    price = row["entry"] * 1.12
+    broker.quote = lambda symbol: (price, price * 1.0001)
+    eng._check_gains()
+    sugg = eng.suggestions()
+    assert {s["kind"] for s in sugg} == {"stop_entree", "resserrer", "conserver"}
+    assert moved == [] and any("RÈGLE 3" in m for _, m in alerts)
+    eng._check_gains()                                   # une seule fois par position
+    assert len(eng.suggestions()) == len(sugg)
+    sid = next(s["id"] for s in sugg if s["kind"] == "stop_entree")
+    assert "prochain cycle" in eng.validate_suggestion(sid)
+    assert moved == []                                   # rien avant le cycle du moteur
+    eng._process_requests()
+    assert moved == [(row["id"], row["entry"])]
+    assert journal.open_positions()[0]["stop"] == row["entry"]
+    assert eng.suggestions() == []
+
+
+def test_keep_suggestion_changes_nothing(tmp_path):
+    broker, eng, journal, alerts = _with_positions(tmp_path, n=1)
+    row = journal.open_positions()[0]
+    broker.update_stop = lambda pid, new: pytest.fail("aucun stop ne doit bouger")
+    price = row["entry"] * 1.2
+    broker.quote = lambda symbol: (price, price)
+    eng._check_gains()
+    sid = next(s["id"] for s in eng.suggestions() if s["kind"] == "conserver")
+    eng.validate_suggestion(sid)
+    eng._process_requests()
+    assert eng.suggestions() == [] and journal.open_positions()[0]["stop"] == row["stop"]
+
+
+def test_forced_open_during_a_pause_respects_limits_and_keeps_the_pause(tmp_path):
+    """/ouvrir pendant une pause : ouverture avec stop chez la plateforme, la pause reste
+    active ; les limites (position déjà ouverte) s'appliquent toujours."""
+    broker = FakeBroker(DATA)
+    eng, journal, alerts = _engine(tmp_path, broker)
+    eng.cycle()
+    eng.pause_entries("tableau de bord")
+    eng._breaker_events("binance", ["regle1"])
+    assert "prochain cycle" in eng.request_forced_open("BTCUSDT", "buy")
+    eng._process_requests()
+    rows = journal.open_positions()
+    assert [r["market"] for r in rows] == ["BTCUSDT"] and rows[0]["stop"] < rows[0]["entry"]
+    assert eng.control["paused"] == "tableau de bord" and eng.auto_causes("ETHUSDT", "binance")
+    assert any("OUVERTURE FORCÉE" in m for _, m in alerts)
+    eng.request_forced_open("BTCUSDT", "buy")             # 2e fois : déjà ouverte -> refus
+    eng._process_requests()
+    assert len(journal.open_positions()) == 1
+    assert any("position déjà ouverte" in m for _, m in alerts)
+
+
+def test_forced_open_refuses_a_short_on_binance_spot_and_during_an_emergency(tmp_path):
+    broker = FakeBroker(DATA)
+    eng, journal, alerts = _engine(tmp_path, broker)
+    assert "non permis" in eng.request_forced_open("BTCUSDT", "sell")
+    assert "inconnu" in eng.request_forced_open("DOGEUSDT", "buy")
+    eng.request_emergency_stop("test")
+    assert "arrêt d'urgence" in eng.request_forced_open("BTCUSDT", "buy")

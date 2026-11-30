@@ -43,6 +43,8 @@ from tradebot.logs import log
 from tradebot.risk import rules
 from tradebot.risk.breakers import FOREX_PLATFORMS, Breakers, utc_day, utc_midnight
 from tradebot.risk.sizing import position_size
+from tradebot.strategies.base import Signal
+from tradebot.strategies.indicators import atr
 from tradebot.settings import CANDLES_FETCHED, Settings
 from tradebot.strategies import EXITS, REGISTRY
 from tradebot.validation import VALIDATION_PATH, load_verdicts
@@ -92,6 +94,9 @@ class Engine:
         # D2 : rédaction des analyses par Claude (None = calculs seuls)
         self.writer: Callable[[str], str | None] | None = None
         self._analyses: list[dict] = self._load_analyses()
+        # D2 : demandes du propriétaire (suggestion validée, ouverture forcée), exécutées par
+        # le moteur lui-même au cycle suivant (jamais en parallèle d'un cycle)
+        self._requests: list[dict] = []
         if threading.current_thread() is threading.main_thread():
             signal.signal(signal.SIGTERM, self._on_sigterm)
 
@@ -172,6 +177,7 @@ class Engine:
         self._step("ordres incertains", lambda: self._resolve_uncertain(now))
         self._step("positions", self._manage_positions)
         self._step("règles", lambda: self._apply_rules(now))
+        self._step("demandes du propriétaire", self._process_requests)
         self._step("arrêt d'urgence", self._emergency_close)
         self._step("veille", self._refresh_news)
         banned = {name for name in self.brokers if self._banned(name, now)}
@@ -580,7 +586,7 @@ class Engine:
             return self.now()
         return value if math.isfinite(value) and value > 0 else self.now()
 
-    def _engine_checks(self, symbol: str, platform: str) -> str | None:
+    def _engine_checks(self, symbol: str, platform: str, forced: bool = False) -> str | None:
         # garde-fou de rentabilité (2026-11-10) : en RÉEL, seul un marché validé « OK »
         # (rentable sur 12 mois, frais compris) est tradé ; en démo, tout continue
         if self.settings.mode == "live":
@@ -605,7 +611,8 @@ class Engine:
         rows = rows + [{"platform": o["platform"], "market": o["market"]} for o in uncertain]
         if any(o["market"] == symbol for o in uncertain):
             return "ordre incertain en cours sur ce marché"
-        return self.breakers.can_enter(platform, rows, trades_today + len(uncertain))
+        return self.breakers.can_enter(platform, rows, trades_today + len(uncertain),
+                                       forced=forced)
 
     def _breaker_events(self, platform: str, events: list[str]) -> None:
         for ev in events:
@@ -800,6 +807,7 @@ class Engine:
         self._convert_legacy_safety_stop()
         self._lift_recovered(now)
         self._check_rule2(now)
+        self._check_gains()
 
     def _convert_legacy_safety_stop(self) -> None:
         """Ancien arrêt de sécurité enregistré (avant D2) -> pause « règle 1 » ; état corrompu
@@ -922,6 +930,247 @@ class Engine:
                         "« baisse arrêtée » avant toute reprise ; aucune position fermée ; "
                         "ouverture forcée possible : /ouvrir <actif>")
 
+
+    # --- règle 3 : hausse -> suggestions (jamais exécutées sans validation) ---------------------
+
+    def suggestions(self) -> list[dict]:
+        with self._lock:
+            return [dict(s) for s in self.control["suggestions"]]
+
+    def _new_suggestion(self, row: dict, kind: str, text: str,
+                        new_stop: float | None = None) -> dict:
+        with self._lock:
+            sid = f"S{self.control['next_sid']}"
+            self.control["next_sid"] += 1
+            s = {"id": sid, "position_id": row["id"], "platform": row["platform"],
+                 "market": row["market"], "kind": kind, "new_stop": new_stop, "text": text,
+                 "ts": float(self._clock())}
+            self.control["suggestions"].append(s)
+            self._save_control()
+        return s
+
+    def _check_gains(self) -> None:
+        """Règle 3 : position (ou solde) en hausse de gain_pct % -> suggestions argumentées,
+        une seule fois par position (par palier pour le solde). Rien n'est exécuté."""
+        r = self.settings.risk.rules
+        if r.gain_scope in ("position", "les_deux"):
+            for row in self._open_rows():
+                if row["id"] in self.control["gain_done"]:
+                    continue
+                broker = self.brokers.get(row["platform"])
+                if broker is None:
+                    continue
+                bid, ask = broker.quote(row["market"])
+                price = bid if row["side"] == "buy" else ask
+                gain = rules.gain_pct(row["side"], float(row["entry"]), price)
+                if gain >= r.gain_pct:
+                    with self._lock:
+                        self.control["gain_done"].append(row["id"])
+                        self._save_control()
+                    self._suggest_for(row, price, gain)
+        if r.gain_scope in ("solde", "les_deux"):
+            for name in self.brokers:
+                value = self.equity.get(name)
+                if not value:
+                    continue
+                refs = self.control.setdefault("gain_ref", {})
+                ref = refs.get(name) or self._j("first_equity", name) or value
+                if name not in refs:
+                    with self._lock:
+                        refs[name] = ref
+                        self._save_control()
+                if value >= ref * (1 + r.gain_pct / 100):
+                    with self._lock:
+                        refs[name] = value              # palier suivant : +gain_pct % de plus
+                        self._save_control()
+                    self._suggest_balance(name, value, ref)
+
+    def _suggest_for(self, row: dict, price: float, gain: float) -> None:
+        buy = row["side"] == "buy"
+        entry, stop = float(row["entry"]), float(row["stop"])
+        made = []
+        if (stop < entry) if buy else (stop > entry):
+            made.append(self._new_suggestion(
+                row, "stop_entree", f"remonter le stop au prix d'entrée ({entry:.6g}) : plus "
+                "aucune perte possible sur cette position (hors glissement du stop)", entry))
+        half = entry + (price - entry) / 2
+        if (half > stop) if buy else (half < stop):
+            made.append(self._new_suggestion(
+                row, "resserrer", f"resserrer le stop à {half:.6g} : garde la moitié du gain "
+                "si le prix se retourne", half))
+        made.append(self._new_suggestion(
+            row, "conserver", "conserver tel quel : le stop actuel et le stop suiveur "
+            "(tendance, cassure) continuent de protéger la position"))
+        steps = " ; ".join(f"{s['id']} : {s['text']} → /valider {s['id']}" for s in made)
+        self._event("warning", "regle3", row["id"],
+                    f"{row['market']} : RÈGLE 3 — position en hausse de {gain:.1f} %",
+                    row["platform"], [row["market"]],
+                    f"prix {price:.6g} contre une entrée à {entry:.6g} (seuil "
+                    f"{self.settings.risk.rules.gain_pct:g} %), stop actuel {stop:.6g}",
+                    "suggestions à valider (rien n'est exécuté sans vous) : " + steps
+                    + " ; prendre une partie des gains (vente partielle) : pas encore "
+                    "disponible")
+
+    def _suggest_balance(self, name: str, value: float, ref: float) -> None:
+        made = []
+        for row in self._open_rows():
+            if row["platform"] != name:
+                continue
+            buy = row["side"] == "buy"
+            entry, stop = float(row["entry"]), float(row["stop"])
+            if (stop < entry) if buy else (stop > entry):
+                made.append(self._new_suggestion(
+                    row, "stop_entree", f"{row['market']} : remonter le stop au prix d'entrée "
+                    f"({entry:.6g})", entry))
+        steps = " ; ".join(f"{s['id']} : {s['text']} → /valider {s['id']}" for s in made)
+        self._event("warning", "regle3_solde", name,
+                    f"{name} : RÈGLE 3 — solde en hausse de "
+                    f"{(value / ref - 1) * 100:.1f} %", name, self._platform_markets(name)[:1],
+                    f"solde {value:.2f} contre {ref:.2f}",
+                    "suggestions à valider : " + (steps or "conserver (aucun stop à remonter)"))
+
+    def validate_suggestion(self, sid: str) -> str:
+        """Validation du propriétaire (tableau de bord ou Telegram, après confirmation) :
+        exécutée par le moteur au cycle suivant."""
+        with self._lock:
+            s = next((x for x in self.control["suggestions"] if x["id"] == sid), None)
+            if s is None:
+                return f"Suggestion {sid} introuvable (déjà appliquée ou position fermée)."
+            self._requests.append({"type": "suggestion", "id": sid})
+        return f"Suggestion {sid} validée : appliquée au prochain cycle (moins d'une minute)."
+
+    def _apply_suggestion(self, sid: str) -> None:
+        with self._lock:
+            s = next((x for x in self.control["suggestions"] if x["id"] == sid), None)
+        if s is None:
+            return
+        row = next((r for r in self._open_rows() if r["id"] == s["position_id"]), None)
+        if row is None or s["kind"] == "conserver":
+            self._drop_suggestions(s["position_id"])
+            self.alert("info", f"{s['market']} : suggestion {sid} — "
+                               + ("position déjà fermée" if row is None else "position conservée"
+                                  " telle quelle"))
+            return
+        broker = self.brokers.get(row["platform"])
+        if broker is None:
+            self.alert("warning", f"{s['market']} : suggestion {sid} en attente (plateforme "
+                                  "déconnectée), nouvel essai au prochain cycle")
+            with self._lock:
+                self._requests.append({"type": "suggestion", "id": sid})
+            return
+        new = float(s["new_stop"])
+        buy = row["side"] == "buy"
+        bid, ask = broker.quote(row["market"])
+        price = bid if buy else ask
+        better = new > float(row["stop"]) if buy else new < float(row["stop"])
+        valid = new < price if buy else new > price
+        if not better or not valid:
+            self.alert("warning", f"{row['market']} : suggestion {sid} non appliquée — stop "
+                                  f"{new:.6g} {'pas meilleur que le stop actuel' if not better else 'du mauvais côté du prix actuel'} "
+                                  f"({price:.6g}) ; le stop actuel reste en place")
+            return
+        status = broker.update_stop(row["id"], new)
+        if status == "closed_no_stop":
+            self._record_close(row, broker, "nouveau stop refusé : fermée aussitôt")
+        elif status == "replaced":
+            self._j("update_stop", row["id"], new)
+            row["stop"] = new
+            self._save_protection(row, broker)
+            self.alert("info", f"{row['market']} : suggestion {sid} appliquée — stop déplacé à "
+                               f"{new:.6g} chez la plateforme")
+        else:
+            self.alert("warning", f"{row['market']} : suggestion {sid} — stop non déplacé "
+                                  f"({status}), l'ancien stop reste en place")
+            return
+        self._drop_suggestions(row["id"])
+
+    def _drop_suggestions(self, position_id: str) -> None:
+        with self._lock:
+            self.control["suggestions"] = [x for x in self.control["suggestions"]
+                                           if x["position_id"] != position_id]
+            self._save_control()
+
+    # --- ouverture forcée pendant une pause (dérogation du propriétaire) ------------------------
+
+    def request_forced_open(self, symbol: str, side: str) -> str:
+        """/ouvrir <actif> [achat|vente] ou bouton du tableau de bord, APRÈS confirmation.
+        Ne lève aucune pause ; exécutée par le moteur au cycle suivant."""
+        market = next((m for m in self.settings.markets if m.symbol == symbol.upper()), None)
+        if market is None or not market.enabled:
+            return f"Marché inconnu ou désactivé : {symbol}."
+        if side not in market.sides:
+            return (f"{market.symbol} : sens {side} non permis "
+                    f"({'achat seul' if market.sides == ['buy'] else ', '.join(market.sides)}).")
+        if self.control["emergency"]:
+            return "Refusé : arrêt d'urgence en cours."
+        with self._lock:
+            self._requests.append({"type": "ouvrir", "symbol": market.symbol, "side": side})
+        return (f"Ouverture forcée de {market.symbol} ({'achat' if side == 'buy' else 'vente'}) "
+                "demandée : exécutée au prochain cycle, dans le respect des limites (taille, "
+                "positions max, mode). La pause reste active pour les autres entrées.")
+
+    def _process_requests(self) -> None:
+        with self._lock:
+            pending, self._requests = self._requests, []
+        for req in pending:
+            try:
+                if req["type"] == "suggestion":
+                    self._apply_suggestion(req["id"])
+                elif req["type"] == "ouvrir":
+                    self._forced_open(req["symbol"], req["side"])
+            except Exception as exc:  # noqa: BLE001 - une demande en échec n'arrête rien
+                self.alert("error", f"demande {req['type']} impossible : "
+                                    f"{type(exc).__name__}: {exc}")
+
+    def _forced_open(self, symbol: str, side: str) -> None:
+        market = next(m for m in self.settings.markets if m.symbol == symbol)
+        broker = self.brokers.get(market.platform)
+        if broker is None or self.journal is None:
+            self.alert("warning", f"{symbol} : ouverture forcée impossible (plateforme ou "
+                                  "journal indisponible)")
+            return
+        if self.control["emergency"]:
+            self.alert("warning", f"{symbol} : ouverture forcée refusée (arrêt d'urgence)")
+            return
+        refusal = self._engine_checks(symbol, market.platform, forced=True)
+        if refusal:
+            self.alert("warning", f"{symbol} : ouverture forcée refusée — {refusal}")
+            return
+        df = broker.candles(symbol, limit=300)
+        a = float(atr(df, self.settings.strategies.atr_period).iloc[-1])
+        p = self.settings.strategies.params(market.strategy)
+        bid, ask = broker.quote(symbol)
+        buy = side == "buy"
+        entry = ask if buy else bid
+        dist, reach = p["stop_atr"] * a, p.get("target_atr", p["stop_atr"] * 1.5) * a
+        if not (math.isfinite(dist) and dist > 0):
+            self.alert("warning", f"{symbol} : ouverture forcée refusée (volatilité illisible)")
+            return
+        sig = Signal(side, entry, entry - dist if buy else entry + dist,  # type: ignore[arg-type]
+                     entry + reach if buy else entry - reach,
+                     "ouverture forcée par le propriétaire")
+        qty, why = self._size(market, broker, sig)
+        if qty <= 0:
+            self.alert("warning", f"{symbol} : ouverture forcée refusée — {why}")
+            return
+        last_ts = int(df["close_ts"].iloc[-1]) if len(df) else int(self._clock())
+        # D2 : les analystes AVERTISSENT seulement (le propriétaire décide), décisions journalisées
+        warned = self._advisors_block(market, sig, df, last_ts,
+                                      self._real_risk_pct(market, sig, qty))
+        result = open_trade(self.journal, broker, market.platform, symbol, side, qty, sig.stop,
+                            sig.target, f"F{symbol[:10]}-{int(self._clock())}",
+                            strategy=market.strategy, alert=self.alert)
+        note = " (malgré l'avis contraire d'un analyste, voir l'alerte précédente)" if warned else ""
+        if result.status == "opened":
+            self.alert("warning", f"{symbol} : OUVERTURE FORCÉE — {qty:g} à {entry:.6g}, stop "
+                                  f"{sig.stop:.6g} chez la plateforme, objectif {sig.target:.6g}"
+                                  f"{note}. La pause reste active pour les autres entrées.")
+        elif result.status == "unprotected":
+            self._pause(symbol, f"position {result.position_id} à vérifier ({result.reason})")
+        else:
+            self.alert("warning", f"{symbol} : ouverture forcée {result.status} "
+                                  f"({result.reason})")
+
     def _size(self, market, broker, sig) -> tuple[float, str]:
         equity = self.equity.get(market.platform)
         if not equity:
@@ -997,7 +1246,9 @@ class Engine:
             except JournalUnavailable:
                 self._control_loaded = False
         base: dict[str, Any] = {"emergency": False, "attempts": 0, "paused": "", "markets": {},
-                                "paused_origin": "", "auto": [], "rule2_day": {}}
+                                "paused_origin": "", "auto": [], "rule2_day": {},
+                                "suggestions": [], "gain_done": [], "gain_ref": {},
+                                "next_sid": 1}
         if saved:
             try:
                 loaded = json.loads(saved)
@@ -1016,7 +1267,10 @@ class Engine:
                 auto = loaded.get("auto", [])
                 if not isinstance(auto, list) or not all(rules.valid_cause(c) for c in auto) \
                         or not isinstance(loaded.get("paused_origin", ""), str) \
-                        or not isinstance(loaded.get("rule2_day", {}), dict):
+                        or not isinstance(loaded.get("rule2_day", {}), dict) \
+                        or not isinstance(loaded.get("suggestions", []), list) \
+                        or not isinstance(loaded.get("gain_done", []), list) \
+                        or not isinstance(loaded.get("gain_ref", {}), dict):
                     raise ValueError("état du moteur : causes de pause illisibles")
                 base.update(loaded)
             except (TypeError, ValueError):
