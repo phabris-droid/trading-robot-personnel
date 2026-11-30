@@ -18,9 +18,17 @@ jobs:
       - name: Vérifier la branche source
         env:
           SOURCE: ${{ github.head_ref }}
+          # audit sécurité du 30 nov. : le nom seul ne suffit pas (une copie du dépôt peut avoir
+          # sa propre branche « dev ») : la PR doit venir de CE dépôt
+          SOURCE_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          THIS_REPO: ${{ github.repository }}
         run: |
           if [ "$SOURCE" != "dev" ]; then
             echo "::error::Une PR vers prod doit venir de dev (reçu : $SOURCE)."
+            exit 1
+          fi
+          if [ "$SOURCE_REPO" != "$THIS_REPO" ]; then
+            echo "::error::Une PR vers prod doit venir de ce dépôt (reçu : $SOURCE_REPO)."
             exit 1
           fi
           echo "OK : dev → prod"

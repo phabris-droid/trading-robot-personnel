@@ -185,3 +185,12 @@ def test_audit_checks_the_deploy_account_and_old_backup_passphrase():
     # la règle vérifiée par l'audit est exactement celle posée par harden_vps.sh
     assert "'%s ALL=(%s) NOPASSWD: /usr/local/sbin/tradebot-deploy-run\\n'" in harden
     assert 'DEPLOY_USER="deploy"' in harden and 'APP_USER="trader"' in harden
+
+
+def test_prod_accepts_only_dev_from_this_repository():
+    """Audit sécurité du 30 nov. : une copie du dépôt avec sa propre branche « dev » passait
+    la règle (seul le nom était vérifié)."""
+    wf = (ROOT / ".github" / "workflows" / "branches.yml").read_text(encoding="utf-8")
+    assert "github.event.pull_request.head.repo.full_name" in wf
+    assert '[ "$SOURCE_REPO" != "$THIS_REPO" ]' in wf
+    assert "pull_request_target" not in wf
