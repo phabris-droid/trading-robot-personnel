@@ -1201,3 +1201,40 @@ def test_emergency_is_not_finished_while_an_orphan_cannot_be_closed(tmp_path):
     eng.request_emergency_stop("test")
     eng.cycle()
     assert eng.control["emergency"] is True                  # nouvel essai au prochain cycle
+
+
+def test_real_crash_during_an_uncertain_order_still_triggers_the_safety_stop(tmp_path):
+    """Audit trading du 30 nov. : pendant un ordre incertain, la baisse n'était plus mesurée.
+    Elle l'est sur une borne haute (capital lu + valeur de l'ordre) : une vraie chute de 50 %
+    confirmée sur 2 lectures déclenche l'arrêt de sécurité."""
+    broker = FakeBroker(DATA)
+    equity = {"v": 10_000.0}
+    broker.equity = lambda: equity["v"]
+    eng, journal, alerts = _engine(tmp_path, broker)
+    eng.cycle()
+    journal.save_order(client_id="BTCUSDT-9", platform="binance", market="BTCUSDT", side="buy",
+                       qty=0.001, status="uncertain", stop=1.0, target=1e6, strategy="x")
+    equity["v"] = 5_000.0
+    eng._read_equity()
+    assert not eng.breakers.safety_stopped("binance")        # une seule lecture : attendre
+    eng._read_equity()
+    assert eng.breakers.safety_stopped("binance")
+    assert any("ARRÊT DE SÉCURITÉ" in m for _, m in alerts)
+
+
+def test_uncertain_buy_value_prevents_a_false_safety_stop(tmp_path):
+    """La borne haute compte la valeur de l'achat incertain : un capital lu bas parce que
+    l'achat (non compté) a été exécuté ne déclenche rien."""
+    broker = FakeBroker(DATA)
+    equity = {"v": 10_000.0}
+    broker.equity = lambda: equity["v"]
+    eng, journal, alerts = _engine(tmp_path, broker)
+    eng.cycle()
+    price = max(broker.quote("BTCUSDT"))
+    qty = 2_500.0 / price                                   # achat de 2 500 non compté
+    journal.save_order(client_id="BTCUSDT-9", platform="binance", market="BTCUSDT", side="buy",
+                       qty=qty, status="uncertain", stop=1.0, target=1e6, strategy="x")
+    equity["v"] = 7_500.0                                   # lu : -25 %, réel : inchangé
+    for _ in range(3):
+        eng._read_equity()
+    assert not eng.breakers.safety_stopped("binance")

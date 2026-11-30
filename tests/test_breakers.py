@@ -210,3 +210,16 @@ def test_non_finite_equity_never_freezes_the_peak(bad):
     assert br.update_equity("binance", bad) == ["lecture_a_confirmer"]
     br.update_equity("binance", 50.0)
     assert "arret_securite" in br.update_equity("binance", 50.0)
+
+
+def test_drawdown_bound_needs_two_readings_and_never_moves_the_peak():
+    """Audit du 30 nov. : contrôle de baisse sur borne haute pendant un ordre incertain."""
+    br = Breakers(RISK, clock=lambda: T0)
+    br.update_equity("binance", 100.0)
+    assert br.check_drawdown_bound("binance", 95.0) == []
+    assert br.check_drawdown_bound("binance", 80.0) == []           # 1re lecture
+    assert br.check_drawdown_bound("binance", 200.0) == []          # remise à zéro
+    assert br.check_drawdown_bound("binance", 80.0) == []
+    assert br.check_drawdown_bound("binance", 80.0) == ["arret_securite"]
+    assert br._state("binance").peak == 100.0
+    assert br.check_drawdown_bound("binance", float("inf")) == []

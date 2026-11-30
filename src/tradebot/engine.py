@@ -259,6 +259,12 @@ class Engine:
                     self.alert("warning", f"{name} : capital non évalué tant que "
                                           f"{len(uncertain)} ordre(s) incertain(s) ne sont pas "
                                           "résolus", key=f"equity_uncertain:{name}")
+                    # audit du 30 nov. : la baisse reste surveillée sur une BORNE HAUTE (capital
+                    # lu + valeur des ordres incertains comme s'ils étaient exécutés) : une vraie
+                    # chute déclenche l'arrêt de sécurité même pendant l'incertitude
+                    bound = broker.equity() + sum(
+                        float(o["qty"]) * max(broker.quote(o["market"])) for o in uncertain)
+                    self._breaker_events(name, self.breakers.check_drawdown_bound(name, bound))
                     continue
                 value = broker.equity()
                 events = self.breakers.update_equity(name, value)

@@ -69,6 +69,7 @@ class Breakers:
         self.states: dict[str, PlatformState] = {}
         self.unknown: set[str] = set()      # M3 : état illisible (journal en panne) -> prudence
         self._corrupt_events: set[str] = set()
+        self._bound_hits: dict[str, int] = {}   # baisse sur borne haute (ordre incertain)
 
     # --- persistance --------------------------------------------------------------------------
 
@@ -154,6 +155,30 @@ class Breakers:
                 events.append("arret_securite")
         self._save(platform)
         return events
+
+    def check_drawdown_bound(self, platform: str, upper_bound: float) -> list[str]:
+        """Audit du 30 nov. : pendant un ordre incertain (M4-b), le capital lu n'est pas retenu
+        (achat peut-être exécuté mais non compté). Le moteur passe une BORNE HAUTE du capital
+        réel (capital lu + valeur de l'ordre incertain). Si même cette borne montre une baisse
+        >= max_drawdown_pct depuis le plus haut, 2 lectures de suite, la baisse est réelle :
+        arrêt de sécurité. Rien d'autre n'est modifié (plus haut, jour, dernière valeur)."""
+        s = self._state(platform)
+        ok = (isinstance(upper_bound, (int, float)) and math.isfinite(upper_bound)
+              and upper_bound > 0)
+        if platform in self.unknown or s.safety_stop or not ok or s.peak <= 0:
+            self._bound_hits.pop(platform, None)
+            return []
+        drawdown = (s.peak - upper_bound) / s.peak * 100
+        if drawdown < self.risk.max_drawdown_pct:
+            self._bound_hits.pop(platform, None)
+            return []
+        self._bound_hits[platform] = self._bound_hits.get(platform, 0) + 1
+        if self._bound_hits[platform] < 2:
+            return []
+        s.safety_stop = (f"baisse d'au moins {drawdown:.1f} % depuis le plus haut "
+                         f"({s.peak:.2f} -> {upper_bound:.2f} au mieux, ordre incertain en cours)")
+        self._save(platform)
+        return ["arret_securite"]
 
     # --- contrôles d'entrée -------------------------------------------------------------------
 
