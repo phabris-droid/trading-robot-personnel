@@ -16,6 +16,7 @@ ne déclenche rien et ne gonfle pas le plus haut.
 from __future__ import annotations
 
 import json
+import math
 import time
 from collections.abc import Callable
 from contextlib import suppress
@@ -120,7 +121,9 @@ class Breakers:
         if platform in self._corrupt_events:
             self._corrupt_events.discard(platform)
             events.append("arret_securite")
-        if not equity > 0:
+        # audit du 30 nov. : « inf » passait ce test et figeait le plus haut à l'infini
+        # (arrêt de sécurité désactivé pour toujours) : toute valeur non finie est ignorée
+        if not (isinstance(equity, (int, float)) and math.isfinite(equity) and equity > 0):
             return events + ["lecture_a_confirmer"]
         # variation > 10 % sur un cycle : confirmée au cycle suivant avant d'être retenue
         if s.last > 0 and abs(equity - s.last) / s.last * 100 > self.risk.equity_drop_confirm_pct:

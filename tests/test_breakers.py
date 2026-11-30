@@ -199,3 +199,14 @@ def test_r15_breaker_state_with_wrong_types_is_a_prudent_safety_stop(tmp_path):
     br = Breakers(RISK, j, clock=lambda: T0)
     assert br.safety_stopped("binance")
     br.update_equity("binance", 100.0)
+
+
+@pytest.mark.parametrize("bad", [float("inf"), float("nan"), float("-inf")])
+def test_non_finite_equity_never_freezes_the_peak(bad):
+    """Audit trading du 30 nov. : une lecture « inf » figeait le plus haut à l'infini ; une
+    vraie baisse de 50 % ne déclenchait plus l'arrêt de sécurité."""
+    br = Breakers(RISK, clock=lambda: T0)
+    br.update_equity("binance", 100.0)
+    assert br.update_equity("binance", bad) == ["lecture_a_confirmer"]
+    br.update_equity("binance", 50.0)
+    assert "arret_securite" in br.update_equity("binance", 50.0)
