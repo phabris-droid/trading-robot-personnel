@@ -185,6 +185,27 @@ class TrailingStopCfg(Strict):
     strategies: list[Literal["trend_ema", "mean_reversion", "breakout"]] = Field(min_length=1)
 
 
+class RulesCfg(Strict):
+    """Règles automatiques de pause (décision D2 du propriétaire, 30 nov.). Elles n'utilisent
+    QUE la pause des entrées : jamais de fermeture, jamais d'arrêt d'urgence."""
+    # plancher : baisse depuis le plus haut -> pause « plancher » sans reprise automatique
+    floor_pct: float = Field(ge=2, le=90)
+    # test « baisse arrêtée » (règles 1 et 2), sur bougies 1 h du marché
+    recovery_lookback_candles: int = Field(ge=2, le=200)   # aucun nouveau plus bas sur N
+    recovery_ma_period: int = Field(ge=3, le=400)          # prix au-dessus de cette moyenne
+    recovery_slope_candles: int = Field(ge=1, le=50)       # … qui ne descend plus
+    # règle 2 : jours de baisse d'affilée (clôtures journalières)
+    down_days: int = Field(ge=2, le=15)
+    down_days_scope: Literal["actif", "compte", "les_deux"]
+    down_days_pause_hours: float = Field(ge=1, le=168)
+    timezone: Literal["Africa/Abidjan", "UTC"]              # Abidjan = UTC+0 toute l'année
+    # règle 3 : hausse -> suggestions (jamais exécutées sans validation)
+    gain_pct: float = Field(ge=1, le=500)
+    gain_scope: Literal["position", "solde", "les_deux"]
+    # anti-répétition des alertes d'un même type sur une même cible
+    alert_min_interval_minutes: int = Field(ge=1, le=1440)
+
+
 class Risk(Strict):
     risk_per_trade_pct: float = Field(ge=0.01, le=5)
     max_position_pct: float = Field(gt=0, le=100)
@@ -197,9 +218,12 @@ class Risk(Strict):
     max_trades_per_day: int = Field(ge=1, le=100)
     equity_drop_confirm_pct: float = Field(ge=1, le=50)
     trailing_stop: TrailingStopCfg
+    rules: RulesCfg
 
     @model_validator(mode="after")
     def _coherence(self) -> Risk:
+        if self.rules.floor_pct <= self.max_drawdown_pct:
+            raise ValueError("rules.floor_pct (plancher) doit être > max_drawdown_pct (règle 1)")
         if self.small_account_max_risk_pct < self.risk_per_trade_pct:
             raise ValueError("small_account_max_risk_pct doit être ≥ risk_per_trade_pct")
         if self.max_forex_positions > self.max_open_positions:

@@ -65,6 +65,22 @@ risk:
     activate_r: 1.0                # à +1 R, le stop remonte au prix d'entrée…
     trail_r: 1.0                   # …puis suit le meilleur prix à 1 R (jamais en arrière)
     strategies: [trend_ema, breakout]   # cassure et tendance seulement (CDC §11)
+  # Règles automatiques (décision D2, 30 nov.) : elles mettent seulement les ENTRÉES en pause,
+  # ne ferment ni ne vendent jamais rien et ne déclenchent jamais l'arrêt d'urgence.
+  # Règle 1 : baisse >= max_drawdown_pct (10 %) depuis le plus haut de la plateforme -> pause
+  # des marchés de la plateforme, levée marché par marché quand sa baisse s'est arrêtée.
+  rules:
+    floor_pct: 20.0                # plancher : pause sans reprise automatique (▶ Reprendre)
+    recovery_lookback_candles: 6   # « baisse arrêtée » : aucun nouveau plus bas sur 6 bougies 1 h…
+    recovery_ma_period: 20         # …clôture au-dessus de la moyenne des 20 dernières clôtures…
+    recovery_slope_candles: 3      # …et cette moyenne ne descend plus (pente sur 3 bougies >= 0)
+    down_days: 3                   # règle 2 : 3 clôtures journalières en baisse d'affilée
+    down_days_scope: les_deux      # actif | compte | les_deux
+    down_days_pause_hours: 24      # pause d'une journée, puis test « baisse arrêtée »
+    timezone: Africa/Abidjan       # jour = 00:00–24:00 heure d'Abidjan (= UTC)
+    gain_pct: 10.0                 # règle 3 : +10 % -> suggestions à valider (rien d'automatique)
+    gain_scope: position           # position | solde | les_deux
+    alert_min_interval_minutes: 60 # au plus une alerte du même type par heure et par cible
 
 analysts:
   news_watch:
