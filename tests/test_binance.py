@@ -956,3 +956,24 @@ def test_candle_closed_less_than_5_seconds_ago_is_not_used_yet(mock, bn):
             [NOW_MS - h + 1000, "1.5", "3", "1", "2.5", "20", NOW_MS - 1000]]   # fermée il y a 1 s
     mock.get(host=LIVE, path="/api/v3/klines").respond(json=rows)
     assert list(bn.candles("BTCUSDT", limit=10)["close"]) == [1.5]
+
+
+@pytest.mark.parametrize("status", [400, 408, 409, 503])
+@pytest.mark.parametrize("code", [-1006, -1007])
+def test_execution_status_unknown_is_uncertain_never_refused(mock, bn, status, code):
+    """Audit trading du 30 nov. : -1006 / -1007 (« execution status unknown » selon Binance)
+    étaient classés « refusé » : jamais recherchés, BTC possiblement acheté sans stop.
+    Désormais incertain -> recherché par identifiant client, jamais renvoyé."""
+    route = mock.post(host=DEMO, path="/api/v3/order").respond(
+        status, json={"code": code, "msg": "Timeout waiting for response from backend server"})
+    with pytest.raises(OrderUncertain):
+        bn.open_position("BTCUSDT", "buy", 0.00123, 59000, 61000, "t1")
+    assert route.call_count == 1
+
+
+def test_a_real_refusal_code_stays_a_refusal(mock, bn):
+    """Un vrai refus (ex. -2010 solde insuffisant) reste « refusé » : rien n'a été exécuté."""
+    mock.post(host=DEMO, path="/api/v3/order").respond(
+        400, json={"code": -2010, "msg": "Account has insufficient balance"})
+    with pytest.raises(OrderRejected):
+        bn.open_position("BTCUSDT", "buy", 0.00123, 59000, 61000, "t1")

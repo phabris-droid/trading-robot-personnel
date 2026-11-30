@@ -68,6 +68,9 @@ ALL_ORDER_LIST_LIMIT = 1000        # n7 : maximum accepté par Binance (était 1
 EP_OPEN_ORDERS = "/api/v3/openOrders"
 EP_MY_TRADES = "/api/v3/myTrades"
 CODE_TIMESTAMP = -1021            # horodatage hors recvWindow : requête refusée, resynchroniser
+# -1006 « réponse inattendue », -1007 « délai dépassé » : la doc Binance dit « execution status
+# unknown » -> l'ordre a peut-être été exécuté (audit du 30 nov.), JAMAIS « refusé »
+CODES_STATUS_UNKNOWN = frozenset({-1006, -1007})
 CODES_NOT_FOUND = {-2011, -2013}  # ordre / liste introuvable
 OCO_ACTIVE = {"EXECUTING"}        # listOrderStatus d'un OCO encore en place
 ORDER_FINAL_STATUSES = {"REJECTED", "EXPIRED", "CANCELED", "EXPIRED_IN_MATCH"}
@@ -285,6 +288,8 @@ class BinanceSpot(Broker):
                     resynced = True          # requête refusée de façon certaine : on peut réessayer
                     self.sync_time()
                     continue
+                if kind == "order" and code in CODES_STATUS_UNKNOWN:
+                    raise OrderUncertain(client_id, f"Binance {code} : statut d'exécution inconnu")
                 err = OrderRejected if kind == "order" else ApiError
                 raise err(f"Binance {code} : {msg}", code=code, http_status=status)
             return data
