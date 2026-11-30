@@ -118,6 +118,12 @@ class BinancePosition:
 
 BAN_DEFAULT_S = 300.0             # 418 sans durée indiquée : 5 min sans aucune requête
 BAN_MAX_S = 3 * 24 * 3600.0
+# audit du 30 nov. : Binance bannit l'IP (418, jusqu'à 3 jours) si l'on continue après un 429 ;
+# un bannissement pendant la pose d'un stop laisserait une position sans protection. Après un
+# 429, les lectures NON vitales (bougies) sont suspendues RATE_COOLDOWN_S ; restent permis :
+# ordres, OCO, annulations, recherche d'ordres, solde, règles, cotation (stop logiciel)
+RATE_COOLDOWN_S = 60.0
+NON_VITAL_PATHS = frozenset({EP_KLINES})   # règles et solde : vitaux (vente de sortie)
 
 
 def _dec(value) -> Decimal | None:
@@ -185,6 +191,7 @@ class BinanceSpot(Broker):
         self._clock = clock
         self._offset_ms = 0
         self.banned_until = 0.0        # horodatage de fin de bannissement (HTTP 418)
+        self.cooldown_until = 0.0      # après un 429 : lectures non vitales suspendues
         self._filters: dict[str, SymbolFilters] = {}
         self._positions: dict[str, BinancePosition] = {}
         self._not_found: dict[str, int] = {}     # ordres incertains introuvables (M7)
@@ -228,6 +235,10 @@ class BinanceSpot(Broker):
             attempt += 1
             if self._clock() < self.banned_until:   # 418 : plus aucune requête n'est envoyée
                 raise IpBanned(self.banned_until)
+            non_vital = kind == "read" and path in NON_VITAL_PATHS
+            if non_vital and self._clock() < self.cooldown_until:
+                raise RateLimited("Binance : lectures non vitales en pause après une limite "
+                                  "de requêtes (évite un bannissement de l'IP)")
             p = {k: v for k, v in (params or {}).items() if v is not None}
             if signed:
                 p["timestamp"] = self._now_ms()
@@ -262,10 +273,12 @@ class BinanceSpot(Broker):
                     resp.headers.get("Retry-After"), now, default=BAN_DEFAULT_S, cap=BAN_MAX_S)
                 raise IpBanned(self.banned_until)
             if status == 429:
-                if kind == "order" or attempt >= self.max_retries:
-                    raise RateLimited(f"Binance : limite de requêtes (HTTP {status})")
                 wait = parse_retry_after(resp.headers.get("Retry-After"), self._clock(),
                                          default=retry_in)
+                self.cooldown_until = max(self.cooldown_until,
+                                          self._clock() + max(wait, RATE_COOLDOWN_S))
+                if kind == "order" or non_vital or attempt >= self.max_retries:
+                    raise RateLimited(f"Binance : limite de requêtes (HTTP {status})")
                 self._sleep(max(retry_in, wait))
                 continue
             if status >= 500:

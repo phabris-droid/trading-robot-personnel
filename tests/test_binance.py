@@ -977,3 +977,20 @@ def test_a_real_refusal_code_stays_a_refusal(mock, bn):
         400, json={"code": -2010, "msg": "Account has insufficient balance"})
     with pytest.raises(OrderRejected):
         bn.open_position("BTCUSDT", "buy", 0.00123, 59000, 61000, "t1")
+
+
+def test_after_a_rate_limit_non_vital_reads_pause_but_protection_continues(mock, bn, sleeps):
+    """Audit trading du 30 nov. : continuer après un 429 mène au bannissement de l'IP (418),
+    qui laisserait une position sans stop. Après un 429 : bougies suspendues 60 s, mais la
+    recherche d'ordres et le solde (protection, vente de sortie) restent permis."""
+    from tradebot.brokers.base import RateLimited
+
+    klines = mock.get(host=LIVE, path="/api/v3/klines").respond(429,
+                                                              headers={"Retry-After": "1"})
+    with pytest.raises(RateLimited):
+        bn.candles("BTCUSDT", limit=10)
+    with pytest.raises(RateLimited):
+        bn.candles("BTCUSDT", limit=10)
+    assert klines.call_count == 1                       # 2e lecture : rien n'est envoyé
+    mock.get(host=DEMO, path="/api/v3/account").respond(json=_account())
+    assert bn.balances()["USDT"] == (100.0, 0.0)        # vital : toujours permis
