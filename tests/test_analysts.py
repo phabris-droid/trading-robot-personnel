@@ -641,3 +641,15 @@ def test_a_feed_refused_by_the_site_is_never_retried():
         assert route.call_count == 1 and cache.failures == {"https://a.example/rss": 1}
         cache.refresh(force=True)
     assert cache.failures == {"https://a.example/rss": 2}
+
+
+def test_blocking_reasons_never_carry_a_clickable_link_or_command():
+    """Audit sécurité du 30 nov. : la raison de blocage (envoyée sur Telegram) reprenait le
+    titre brut : lien ou /commande cliquable possible."""
+    item = NewsItem("Hack https://pirate.example /reprendre", T0 - 600, "src", "crypto", "high")
+    reason = _watch(news=[item]).review(_ctx()).reason
+    ev = CalendarEvent("FOMC /urgence http://x.example", "USD", T0, "High")
+    reason2 = _watch(events=[ev]).review(_ctx()).reason
+    for r in (reason, reason2):
+        assert r and "https://" not in r and "http://" not in r
+        assert " /reprendre" not in r and " /urgence" not in r

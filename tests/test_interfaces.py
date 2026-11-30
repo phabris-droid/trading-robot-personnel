@@ -416,3 +416,16 @@ def test_connection_check_accepts_a_convertible_account_currency(monkeypatch):
     by = {n: (s, d) for s, n, d in mod.run(S, env, httpx.Client())}
     status, detail = by["Capital.com : solde et devise"]
     assert status == mod.KO and "sans cours de conversion" in detail
+
+
+def test_external_titles_are_neutralised_in_every_telegram_message():
+    """Audit sécurité du 30 nov. : /news, /agenda et le résumé de l'IA reprenaient les titres
+    bruts (lien ou /commande cliquable dans Telegram)."""
+    cache = NewsCache(S.analysts.news_watch, clock=lambda: T0)
+    cache.news = {"x": [NewsItem("Hack, voir https://pirate.example /reprendre", T0 - 3600, "x",
+                                 "crypto", "high")]}
+    cache.events = [CalendarEvent("FOMC /urgence http://x.example", "USD", T0 + 7200, "High")]
+    for text in (reports.news_message(cache, T0), reports.agenda_message(cache, T0)):
+        assert "https://" not in text and "http://" not in text
+        assert " /reprendre" not in text and " /urgence" not in text
+

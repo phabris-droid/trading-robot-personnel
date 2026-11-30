@@ -29,6 +29,7 @@ import feedparser
 import httpx
 
 from tradebot.analysts.base import Advisor, AdvisorContext, Verdict
+from tradebot.analysts.geopolitics import safe_title
 from tradebot.strategies.indicators import atr
 
 MAX_ITEMS_PER_FEED = 50
@@ -311,7 +312,8 @@ class NewsWatch(Advisor):
             if (ev.impact in self.cfg.announcement_impacts and ev.currency in currencies
                     and abs(ev.ts - ctx.now) <= window):
                 when = datetime.fromtimestamp(ev.ts, UTC).strftime("%H:%M")
-                return Verdict(self.name, True, f"annonce majeure {ev.currency} « {ev.title} » "
+                title = safe_title(ev.title)        # audit sécurité du 30 nov.
+                return Verdict(self.name, True, f"annonce majeure {ev.currency} « {title} » "
                                                 f"à {when} UTC (±{self.cfg.event_window_min} min)")
         return None
 
@@ -325,7 +327,7 @@ class NewsWatch(Advisor):
                     and 0 <= ctx.now - item.published_ts <= horizon):
                 return Verdict(self.name, True, f"actualité à fort impact de moins de "
                                                 f"{self.cfg.high_impact_news_hours:g} h : "
-                                                f"« {item.title[:120]} »")
+                                                f"« {safe_title(item.title[:120])} »")
         return None
 
     def _shock(self, ctx: AdvisorContext) -> Verdict | None:

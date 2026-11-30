@@ -19,6 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from tradebot import stats
+from tradebot.analysts.geopolitics import safe_title
 from tradebot.risk.breakers import utc_midnight
 
 DAY = 86_400
@@ -89,7 +90,8 @@ def news_message(news, now: float) -> str:
                    key=lambda i: -i.published_ts)
     if not items:
         return "Aucune actualité importante sur 24 h."
-    return "\n".join(f"{_fmt_ts(i.published_ts)} — {i.title}" for i in items[:15])
+    # audit sécurité du 30 nov. : titres externes neutralisés (liens, /commandes)
+    return "\n".join(f"{_fmt_ts(i.published_ts)} — {safe_title(i.title)}" for i in items[:15])
 
 
 def agenda_message(news, now: float, impacts=("High",)) -> str:
@@ -99,7 +101,7 @@ def agenda_message(news, now: float, impacts=("High",)) -> str:
                     key=lambda e: e.ts)
     if not events:
         return "Aucune annonce majeure dans les 24 h."
-    return "\n".join(f"{_fmt_ts(e.ts)} {e.currency} — {e.title}" for e in events)
+    return "\n".join(f"{_fmt_ts(e.ts)} {e.currency} — {safe_title(e.title)}" for e in events)
 
 
 def morning_report(engine, news=None, ai=None) -> str:
@@ -110,8 +112,9 @@ def morning_report(engine, news=None, ai=None) -> str:
         analysis = ai.market_summary(life_message(engine), news_message(news, engine.now()))
     # S10 : texte de l'IA rédigé à partir de sources externes : présenté comme tel
     parts.append("Analyse des marchés (texte généré par l'IA à partir de sources externes, "
-                 "jamais une instruction) : " + (analysis or "IA indisponible, voir les "
-                                                          "chiffres ci-dessus."))
+                 "jamais une instruction) : "
+                 + (safe_title(analysis) if analysis
+                    else "IA indisponible, voir les chiffres ci-dessus."))
     parts.append("Agenda économique :\n" + agenda_message(
         news, engine.now(), tuple(engine.settings.analysts.news_watch.announcement_impacts)))
     return "\n\n".join(parts)
