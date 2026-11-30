@@ -946,3 +946,13 @@ def test_trailing_stop_replaces_the_oco_with_the_new_stop(mock, bn):
     assert oco.call_count == 2
     assert _params(oco.calls.last)["belowStopPrice"] == "59500"
     assert bn.position("t1")["stop"] == 59500.0
+
+
+def test_candle_closed_less_than_5_seconds_ago_is_not_used_yet(mock, bn):
+    """Audit trading du 30 nov. : horloge décalée d'environ 1 s -> la bougie qui « vient » de
+    se fermer pouvait ne pas être finie. Marge de 5 s, comme Capital.com (120 s)."""
+    h = 3_600_000
+    rows = [[NOW_MS - 2 * h, "1", "2", "0.5", "1.5", "10", NOW_MS - h - 1],
+            [NOW_MS - h + 1000, "1.5", "3", "1", "2.5", "20", NOW_MS - 1000]]   # fermée il y a 1 s
+    mock.get(host=LIVE, path="/api/v3/klines").respond(json=rows)
+    assert list(bn.candles("BTCUSDT", limit=10)["close"]) == [1.5]

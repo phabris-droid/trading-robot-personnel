@@ -72,6 +72,7 @@ CODES_NOT_FOUND = {-2011, -2013}  # ordre / liste introuvable
 OCO_ACTIVE = {"EXECUTING"}        # listOrderStatus d'un OCO encore en place
 ORDER_FINAL_STATUSES = {"REJECTED", "EXPIRED", "CANCELED", "EXPIRED_IN_MATCH"}
 CLIENT_ID_MAX = 28                # Binance accepte 36 : suffixes « -oNNa » réservés
+CLOSE_MARGIN_MS = 5_000          # bougie close 5 s après son heure de fin (Capital.com : 120 s)
 HOUR_MS = 3_600_000
 NOT_FOUND_TO_GIVE_UP = 2         # recherches consécutives avant « jamais exécuté » (M7)
 
@@ -294,7 +295,9 @@ class BinanceSpot(Broker):
         rows = self._request("GET", self.market_data_url, EP_KLINES,
                              {"symbol": symbol, "interval": "1h", "limit": min(limit + 1, 1000)})
         now = self._now_ms()
-        closed = [r for r in rows if int(r[6]) < now]     # closeTime passé : bougie clôturée
+        # audit du 30 nov. : marge de CLOSE_MARGIN_MS après closeTime (horloge décalée d'environ
+        # 1 s avant resynchronisation) : jamais une décision sur une bougie pas tout à fait finie
+        closed = [r for r in rows if int(r[6]) + CLOSE_MARGIN_MS < now]
         df = pd.DataFrame({
             "ts": [int(r[0]) // 1000 for r in closed],
             "close_ts": [(int(r[6]) + 1) // 1000 for r in closed],
