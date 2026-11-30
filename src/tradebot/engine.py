@@ -737,15 +737,19 @@ class Engine:
         except Exception as exc:  # noqa: BLE001 - l'alerte part toujours, même sans analyse
             text = f"ÉVÉNEMENT : {title}\nCause : {cause}\nSuite : {next_step} " \
                    f"(analyse indisponible : {type(exc).__name__})"
+        self.alert(level, text)                  # l'alerte part TOUJOURS en premier
         self._save_analysis(kind, title, text)
-        self.alert(level, text)
 
     def _save_analysis(self, kind: str, title: str, text: str) -> None:
         """Historique des analyses consultable au tableau de bord (50 dernières)."""
-        with self._lock:
-            self._analyses = (self._analyses + [{"ts": self._clock(), "type": kind,
-                                                 "titre": title, "texte": text}])[-50:]
-            data = json.dumps(self._analyses)
+        try:
+            with self._lock:
+                self._analyses = (self._analyses + [{"ts": float(self._clock()), "type": kind,
+                                                     "titre": title, "texte": text}])[-50:]
+                data = json.dumps(self._analyses, default=str)
+        except (TypeError, ValueError) as exc:     # jamais bloquant pour le moteur
+            self._j("log_event", "error", f"historique des analyses non enregistré ({exc})")
+            return
         self._j("set_state", "analyses", data)
 
     def _load_analyses(self) -> list[dict]:
