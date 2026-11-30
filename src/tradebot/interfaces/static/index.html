@@ -217,6 +217,7 @@ const heure = (ts) => new Date(ts * 1000).toISOString().replace("T", " ").slice(
 const txt = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({"&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"}[c]));
 const DEVISE = {binance: "USDT", capital: "USD"};
+const NOM = {binance: "Binance", capital: "Capital.com"};   // « Capital capital » prêtait à confusion
 const ALERTES = new Set(["warning", "error", "critical"]);
 let filtre = "tout", derniersEvenements = [];
 
@@ -235,6 +236,14 @@ function table(el, head, rows, alignDroite = []) {
       }).join("") + "</tr>").join("")
     : `<tr><td colspan="${head.length}" class="empty">aucun pour l'instant</td></tr>`;
   el.innerHTML = `<thead><tr>${th}</tr></thead><tbody>${body}</tbody>`;
+}
+
+function depart(valeur, debut, devise) {
+  // point de départ de la plateforme et écart depuis le début (vert / rouge)
+  if (!Number.isFinite(Number(debut))) return txt(devise || "");
+  const ecart = valeur - debut;
+  const cls = ecart > 0 ? "pos" : ecart < 0 ? "neg" : "";
+  return `${txt(devise || "")} · départ ${fmt(debut)} · <span class="${cls}">${txt(signe(ecart))}</span>`;
 }
 
 function carte(label, valeur, sous = "", cls = "") {
@@ -306,7 +315,7 @@ async function charger() {
 
     const p = s.pnl;
     const cartes = Object.entries(s.capital).map(([k, v]) =>
-      carte(`Capital ${k}`, fmt(v), txt(DEVISE[k] || "")));
+      carte(`Capital ${NOM[k] || k}`, fmt(v), depart(v, (s.capital_depart || {})[k], DEVISE[k])));
     cartes.push(carte("Capital total", fmt(s.capital_total), "devises additionnées"));
     cartes.push(carte("P&L du jour", signe(p.jour), `7 jours : ${txt(signe(p.sept_jours))}`, p.jour >= 0 ? "pos" : "neg"));
     cartes.push(carte("Réussite 7 j", p.reussite_pct === null ? "—" : fmt(p.reussite_pct, 1) + " %",

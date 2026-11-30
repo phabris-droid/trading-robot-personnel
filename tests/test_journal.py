@@ -387,3 +387,16 @@ def test_scripts_never_crash_on_a_windows_console(monkeypatch):
     print("perte → 1 R ✅")
     sys.stdout.flush()
     assert "→".encode() in raw.getvalue()
+
+
+def test_first_equity_is_the_starting_point_of_each_platform(tmp_path):
+    """30 nov. : le tableau de bord affiche le point de départ (« Capital capital 999,99 »
+    était lu comme une perte depuis 5 000 alors que le compte démo a démarré à 1 000)."""
+    from tradebot.journal import Journal
+
+    j = Journal(tmp_path / "tradebot_demo.db", "demo")
+    assert j.first_equity("capital") is None
+    j.save_equity("capital", 1000.0, ts=100)
+    j.save_equity("capital", 999.99, ts=400)
+    j.save_equity("binance", 5000.0, ts=100)
+    assert j.first_equity("capital") == 1000.0 and j.first_equity("binance") == 5000.0

@@ -566,6 +566,13 @@ class Journal:
             "ON CONFLICT(ts, platform) DO UPDATE SET value=excluded.value",
             (self._now() if ts is None else int(ts), platform, value), critical=False))
 
+    def first_equity(self, platform: str) -> float | None:
+        """Premier capital enregistré de la plateforme (point de départ affiché au tableau de
+        bord, demande du propriétaire du 30 nov.)."""
+        rows = self._read("SELECT value FROM equity WHERE platform=? ORDER BY ts LIMIT 1",
+                          (platform,))
+        return float(rows[0]["value"]) if rows else None
+
     def equity_history(self, platform: str, since_ts: int = 0) -> list[dict]:
         return self._read("SELECT ts, value FROM equity WHERE platform=? AND ts>=? ORDER BY ts",
                           (platform, since_ts))
