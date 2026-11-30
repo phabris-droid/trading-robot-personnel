@@ -17,8 +17,9 @@ Règles :
   la première bougie observée est seulement mémorisée ;
 - arrêt propre sur SIGTERM : le cycle en cours se termine, les stops restent posés ;
 - journal indisponible : alerte, les positions restent gérées (écritures rejouées plus tard).
-Les disjoncteurs (étape 4) et l'équipe d'analyse (étape 7) ne sont pas encore branchés :
-le moteur applique déjà le plafond de positions et la taille de position.
+Règles automatiques (décision D2, 30 nov.) : elles n'utilisent QUE la pause des entrées,
+avec une origine par cause (voir risk/rules.py) ; aucune règle ne ferme une position ni ne
+déclenche l'arrêt d'urgence.
 """
 from __future__ import annotations
 
@@ -38,7 +39,8 @@ from tradebot.execution.orders import open_trade, record_position, resolve_uncer
 from tradebot.execution.reconciliation import reconcile
 from tradebot.journal import EVENT_LEVELS, Journal, JournalUnavailable
 from tradebot.logs import log
-from tradebot.risk.breakers import FOREX_PLATFORMS, Breakers, utc_midnight
+from tradebot.risk import rules
+from tradebot.risk.breakers import FOREX_PLATFORMS, Breakers, utc_day, utc_midnight
 from tradebot.risk.sizing import position_size
 from tradebot.settings import CANDLES_FETCHED, Settings
 from tradebot.strategies import EXITS, REGISTRY
@@ -83,6 +85,9 @@ class Engine:
         self.validation_path = VALIDATION_PATH     # verdicts de la validation historique
         self._seen: dict[str, int] = {}          # dernière bougie vue (copie mémoire)
         self._last_alerts: dict[str, str] = {}
+        self._rule_checked: dict[str, int] = {}   # D2 : dernière bougie testée par cause
+        self._legacy_checked = False              # D2 : ancien arrêt de sécurité converti
+        self._rule_alert_ts: dict[str, float] = {}   # D2 : anti-répétition
         if threading.current_thread() is threading.main_thread():
             signal.signal(signal.SIGTERM, self._on_sigterm)
 
@@ -162,7 +167,7 @@ class Engine:
         self._step("capital", self._read_equity)
         self._step("ordres incertains", lambda: self._resolve_uncertain(now))
         self._step("positions", self._manage_positions)
-        self._step("arrêt de sécurité", self._safety_close)
+        self._step("règles", lambda: self._apply_rules(now))
         self._step("arrêt d'urgence", self._emergency_close)
         self._step("veille", self._refresh_news)
         banned = {name for name in self.brokers if self._banned(name, now)}
@@ -524,6 +529,11 @@ class Engine:
             return
         if self.control["emergency"] or self.control["paused"] or not self._control_loaded:
             return                                  # pause globale, arrêt d'urgence, état inconnu
+        causes = self.auto_causes(symbol, market.platform)
+        if causes:                                   # D2 : pause automatique (origine)
+            self._j("save_decision", symbol, last_ts, "pause", True,
+                    "; ".join(f"{c['origin']} : {c['reason']}" for c in causes))
+            return
         params = self.settings.strategies.params(market.strategy)
         sig = REGISTRY[market.strategy](df, params, list(market.sides),
                                         self.settings.strategies.atr_period)
@@ -601,10 +611,13 @@ class Engine:
                                        "pause jusqu'à demain (UTC)")
             elif ev == "reprise_jour":
                 self.alert("info", f"{platform} : nouveau jour UTC, entrées reprises")
-            elif ev == "arret_securite":
-                self.alert("critical", f"{platform} : ARRÊT DE SÉCURITÉ — "
-                                       f"{self.breakers.safety_stopped(platform)} ; fermeture de "
-                                       "toutes les positions, redémarrage manuel nécessaire")
+            elif ev == "regle1":
+                self._rule1(platform)
+            elif ev == "plancher":
+                self._floor(platform)
+            elif ev == "etat_corrompu":
+                self._add_cause(rules.SYSTEME, platform, rules.ALL_MARKETS,
+                                "état des disjoncteurs illisible : vérifier puis ▶ Reprendre")
             elif ev == "etat_inconnu":
                 self.alert("critical", f"{platform} : état des disjoncteurs illisible (journal) "
                                        "— entrées refusées jusqu'au retour du journal",
@@ -646,24 +659,225 @@ class Engine:
                            key=f"orphelin:{pid}")
         return remaining
 
-    def _safety_close(self) -> None:
-        """Arrêt de sécurité : toutes les positions de la plateforme sont fermées ; en cas
-        d'échec, nouvel essai à chaque cycle jusqu'à ce que tout soit fermé."""
-        for name, broker in self.brokers.items():
-            if self.breakers.safety_stopped(name):
-                self._close_orphans(name, broker, "arrêt de sécurité")
-        for row in self._open_rows():
-            name = row["platform"]
-            broker = self.brokers.get(name)
-            if broker is None or not self.breakers.safety_stopped(name):
-                continue
+    # --- règles automatiques de pause (décision D2, 30 nov.) -----------------------------------
+
+    def auto_causes(self, symbol: str, platform: str) -> list[dict]:
+        """Causes automatiques (règles 1, 2, plancher, système) qui bloquent ce marché."""
+        with self._lock:
+            return [dict(c) for c in rules.matching(self.control["auto"], platform, symbol)]
+
+    def pause_causes(self) -> list[dict]:
+        """Toutes les causes de pause actives, avec leur origine (tableau de bord, /statut)."""
+        now = self._clock()
+        out = []
+        with self._lock:
+            if self.control["paused"]:
+                out.append({"origin": self.control.get("paused_origin") or rules.MANUELLE,
+                            "cible": "tout", "reason": self.control["paused"],
+                            "auto": False, "until": None})
+            for market, reason in self.paused.items():
+                out.append({"origin": rules.SYSTEME, "cible": market, "reason": reason,
+                            "auto": False, "until": None})
+            for c in self.control["auto"]:
+                cible = c["platform"] if c["market"] == rules.ALL_MARKETS else c["market"]
+                out.append({"origin": c["origin"], "cible": cible, "reason": c["reason"],
+                            "auto": c["origin"] in rules.AUTO_LIFT, "until": c.get("until")})
+        for name in self.brokers:
             try:
-                broker.close_position(row["id"])
-                self._record_close(row, broker, "arrêt de sécurité (baisse depuis le plus haut)")
-            except Exception as exc:  # noqa: BLE001
-                self.alert("critical", f"{row['market']} : fermeture d'arrêt de sécurité "
-                                       f"impossible, nouvel essai au prochain cycle ({exc})",
-                           key=f"safety:{row['id']}")
+                st = self.breakers._state(name)
+                if st.paused_day == utc_day(now):
+                    out.append({"origin": rules.PERTE_JOUR, "cible": name,
+                                "reason": f"perte du jour >= {self.settings.risk.daily_loss_pct:g} %",
+                                "auto": True, "until": utc_midnight(now) + 86_400})
+            except Exception:  # noqa: BLE001 - affichage seulement
+                continue
+        return out
+
+    def _add_cause(self, origin: str, platform: str, market: str, reason: str,
+                   until: float | None = None) -> bool:
+        """Ajoute une cause (une seule par origine et par cible). Jamais de fermeture."""
+        with self._lock:
+            if rules.has_cause(self.control["auto"], origin, platform, market):
+                return False
+            self.control["auto"].append(rules.make_cause(origin, platform, market, reason,
+                                                         self._clock(), until))
+            self._save_control()
+        self._j("log_event", "warning", f"pause {origin} : {market if market != rules.ALL_MARKETS else platform} — {reason}")
+        return True
+
+    def _remove_cause(self, origin: str, platform: str, market: str) -> None:
+        with self._lock:
+            self.control["auto"] = [c for c in self.control["auto"]
+                                    if not (c["origin"] == origin and c["platform"] == platform
+                                            and c["market"] == market)]
+            self._save_control()
+
+    def _platform_markets(self, platform: str) -> list[str]:
+        return [m.symbol for m in self.settings.markets
+                if m.enabled and m.platform == platform]
+
+    def _rule_alert(self, level: str, kind: str, target: str, message: str) -> None:
+        """Anti-répétition : au plus une alerte du même type pour la même cible par
+        alert_min_interval_minutes."""
+        key = f"regle:{kind}:{target}"
+        now = self._clock()
+        last = self._rule_alert_ts.get(key)
+        if last is not None and now - last < self.settings.risk.rules.alert_min_interval_minutes * 60:
+            return
+        self._rule_alert_ts[key] = now
+        self.alert(level, message)
+
+    def _rule1(self, platform: str) -> None:
+        """Règle 1 : baisse >= max_drawdown_pct -> pause des entrées de chaque marché de la
+        plateforme (origine « règle 1 »). Rien n'est fermé."""
+        dd = self.breakers.drawdown_pct(platform)
+        reason = (f"baisse de {dd:.1f} % depuis le plus haut "
+                  f"(seuil {self.settings.risk.max_drawdown_pct:g} %)")
+        added = [m for m in self._platform_markets(platform)
+                 if self._add_cause(rules.REGLE1, platform, m, reason)]
+        self._rule_alert("critical", "regle1", platform,
+                         f"{platform} : RÈGLE 1 — {reason}. Nouvelles entrées en pause "
+                         f"({', '.join(added) or 'déjà en pause'}). Aucune position fermée : les "
+                         "stops restent chez la plateforme. Reprise automatique de chaque marché "
+                         "quand sa baisse s'arrête (test à chaque bougie).")
+
+    def _floor(self, platform: str) -> None:
+        """Plancher : pause de toute la plateforme, SANS reprise automatique. Le robot peut
+        recommander l'arrêt d'urgence, jamais l'exécuter."""
+        reason = self.breakers.floor_reached(platform) or "plancher atteint"
+        self._add_cause(rules.PLANCHER, platform, rules.ALL_MARKETS, reason)
+        self._rule_alert("critical", "plancher", platform,
+                         f"⚠️ {platform} : PLANCHER DE SÉCURITÉ — {reason} (seuil "
+                         f"{self.settings.risk.rules.floor_pct:g} %). Entrées en pause sans reprise "
+                         "automatique : seul ▶ Reprendre la lève. Aucune position fermée. "
+                         "Recommandation : si la baisse continue ou si vous doutez de la "
+                         "stratégie, envisagez ■ ARRÊT D'URGENCE (fermeture de tout) — le robot "
+                         "ne le déclenchera jamais lui-même.")
+
+    def _apply_rules(self, now: int) -> None:
+        """Étape « règles » du cycle : conversion d'un ancien arrêt de sécurité, reprise
+        automatique (règles 1 et 2), détection de la règle 2."""
+        self._convert_legacy_safety_stop()
+        self._lift_recovered(now)
+        self._check_rule2(now)
+
+    def _convert_legacy_safety_stop(self) -> None:
+        """Ancien arrêt de sécurité enregistré (avant D2) -> pause « règle 1 » ; état corrompu
+        -> pause « système » (reprise manuelle). Rien n'est fermé."""
+        if self._legacy_checked:
+            return
+        for name in self.brokers:
+            reason = self.breakers.safety_stopped(name)
+            if not reason:
+                continue
+            if reason.startswith("état des disjoncteurs illisible"):
+                self._add_cause(rules.SYSTEME, name, rules.ALL_MARKETS, reason)
+                continue
+            for m in self._platform_markets(name):
+                self._add_cause(rules.REGLE1, name, m, f"ancien arrêt de sécurité : {reason}")
+            st = self.breakers._state(name)
+            st.safety_stop = ""
+            st.rule1_ref = st.last or st.rule1_ref
+            self.breakers._save(name)
+        self._legacy_checked = bool(self.brokers)
+
+    def _recovery_candles(self, broker, symbol: str):
+        r = self.settings.risk.rules
+        need = max(r.recovery_lookback_candles + r.recovery_ma_period,
+                   r.recovery_ma_period + r.recovery_slope_candles) + 5
+        return broker.candles(symbol, limit=need)
+
+    def _lift_recovered(self, now: int) -> None:
+        """Reprise automatique (règles 1 et 2 SEULEMENT) quand la baisse du marché s'est
+        arrêtée. Une pause manuelle, système, plancher ou d'arrêt d'urgence n'est jamais levée
+        ici ; le marché ne retrade que si plus AUCUNE cause n'est active."""
+        r = self.settings.risk.rules
+        with self._lock:
+            candidates = [dict(c) for c in self.control["auto"]
+                          if c["origin"] in rules.AUTO_LIFT and c["market"] != rules.ALL_MARKETS]
+        for c in candidates:
+            if c.get("until") is not None and now < c["until"]:
+                continue                              # règle 2 : journée de pause en cours
+            broker = self.brokers.get(c["platform"])
+            if broker is None:
+                continue
+            df = self._recovery_candles(broker, c["market"])
+            last_ts = int(df["close_ts"].iloc[-1]) if len(df) else 0
+            key = f"{c['origin']}:{c['platform']}:{c['market']}"
+            if self._rule_checked.get(key) == last_ts:
+                continue                              # une seule vérification par bougie
+            self._rule_checked[key] = last_ts
+            stopped, detail = rules.decline_stopped(df, r.recovery_lookback_candles,
+                                                    r.recovery_ma_period, r.recovery_slope_candles)
+            self._j("save_decision", c["market"], last_ts, c["origin"], not stopped,
+                    ("baisse arrêtée : " if stopped else "baisse qui continue : ") + detail)
+            if not stopped:
+                if c["origin"] == rules.REGLE2 and c.get("until") is not None:
+                    self._rule_alert("warning", "regle2_continue", c["market"],
+                                     f"{c['market']} : RÈGLE 2 — journée de pause terminée mais la "
+                                     f"baisse continue ({detail}) : reste en pause, nouveau test "
+                                     "à chaque bougie.")
+                continue
+            self._remove_cause(c["origin"], c["platform"], c["market"])
+            others = self.auto_causes(c["market"], c["platform"])
+            blocked = bool(others or self.control["paused"] or self.control["emergency"]
+                           or c["market"] in self.paused)
+            self.alert("info", f"{c['market']} : {c['origin']} levée — baisse arrêtée ({detail}). "
+                               + ("Le marché reste en pause : "
+                                  + ", ".join(sorted({o['origin'] for o in others}
+                                                     | ({self.control.get('paused_origin') or rules.MANUELLE}
+                                                        if self.control['paused'] else set())))
+                                  if blocked else "Entrées de nouveau permises sur ce marché."))
+
+    def _check_rule2(self, now: int) -> None:
+        """Règle 2 : `down_days` clôtures journalières en baisse d'affilée (heure d'Abidjan),
+        par actif, sur le solde de la plateforme, ou les deux. Évaluée une fois par jour."""
+        r = self.settings.risk.rules
+        offset = rules.TIMEZONE_OFFSET_H[r.timezone]
+        today = utc_day(now + offset * 3600)
+        until = now + r.down_days_pause_hours * 3600
+        done = self.control.setdefault("rule2_day", {})
+        if r.down_days_scope in ("actif", "les_deux"):
+            for market in self.settings.markets:
+                if not market.enabled or market.platform not in self.brokers:
+                    continue
+                if done.get(market.symbol) == today:
+                    continue
+                df = self.brokers[market.platform].candles(market.symbol,
+                                                           limit=24 * (r.down_days + 2))
+                streak = rules.down_streak(rules.daily_closes(df, now, offset))
+                with self._lock:
+                    done[market.symbol] = today
+                    self._save_control()
+                if streak >= r.down_days:
+                    self._rule2(market.platform, [market.symbol],
+                                f"{streak} clôtures journalières en baisse d'affilée", until)
+        if r.down_days_scope in ("compte", "les_deux"):
+            for name in self.brokers:
+                key = f"solde:{name}"
+                if done.get(key) == today:
+                    continue
+                points = self._j("equity_history", name, int(now) - (r.down_days + 3) * 86_400)
+                if points is None:
+                    continue
+                streak = rules.down_streak(rules.equity_daily_closes(points, now, offset))
+                with self._lock:
+                    done[key] = today
+                    self._save_control()
+                if streak >= r.down_days:
+                    self._rule2(name, self._platform_markets(name),
+                                f"solde {name} : {streak} clôtures journalières en baisse "
+                                "d'affilée", until)
+
+    def _rule2(self, platform: str, markets: list[str], reason: str, until: float) -> None:
+        added = [m for m in markets if self._add_cause(rules.REGLE2, platform, m, reason, until)]
+        if added:
+            hours = self.settings.risk.rules.down_days_pause_hours
+            self._rule_alert("critical", "regle2", ",".join(added),
+                             f"RÈGLE 2 — {reason} : entrées en pause sur {', '.join(added)} "
+                             f"pendant {hours:g} h, puis test « baisse arrêtée » avant toute "
+                             "reprise. Aucune position fermée. Ouverture forcée possible : "
+                             "/ouvrir <actif>.")
 
     def _size(self, market, broker, sig) -> tuple[float, str]:
         equity = self.equity.get(market.platform)
@@ -739,7 +953,8 @@ class Engine:
                 saved = self.journal.get_state("engine")
             except JournalUnavailable:
                 self._control_loaded = False
-        base: dict[str, Any] = {"emergency": False, "attempts": 0, "paused": "", "markets": {}}
+        base: dict[str, Any] = {"emergency": False, "attempts": 0, "paused": "", "markets": {},
+                                "paused_origin": "", "auto": [], "rule2_day": {}}
         if saved:
             try:
                 loaded = json.loads(saved)
@@ -754,12 +969,19 @@ class Engine:
                         loaded.get("paused", ""), str) or not isinstance(
                         loaded.get("markets", {}), dict):
                     raise ValueError("état du moteur : types inattendus")
+                # D2 : causes automatiques et origine de la pause ; illisibles = prudence
+                auto = loaded.get("auto", [])
+                if not isinstance(auto, list) or not all(rules.valid_cause(c) for c in auto) \
+                        or not isinstance(loaded.get("paused_origin", ""), str) \
+                        or not isinstance(loaded.get("rule2_day", {}), dict):
+                    raise ValueError("état du moteur : causes de pause illisibles")
                 base.update(loaded)
             except (TypeError, ValueError):
                 # audit trading n° 12 : état illisible = prudence, jamais « aucun arrêt » :
                 # entrées en pause jusqu'à vérification et /reprendre
                 base["paused"] = ("état du moteur illisible dans le journal : vérifier "
                                   "(arrêt d'urgence en cours ?) puis /reprendre")
+                base["paused_origin"] = rules.SYSTEME
         if not isinstance(base["markets"], dict):
             base["markets"] = {}
         return base
@@ -774,6 +996,9 @@ class Engine:
                 loaded.update(emergency=True, attempts=self.control["attempts"])
             loaded["paused"] = self.control["paused"] or loaded["paused"]
             loaded["markets"].update(self.paused)
+            known = {(c["origin"], c["platform"], c["market"]) for c in loaded["auto"]}
+            loaded["auto"] += [c for c in self.control.get("auto", [])
+                               if (c["origin"], c["platform"], c["market"]) not in known]
             self.control.clear()
             self.control.update(loaded)
             self.paused = self.control["markets"]
@@ -800,7 +1025,8 @@ class Engine:
         """/urgence + /confirmer : fermer TOUTES les positions, réessayer à chaque cycle
         jusqu'à ce que tout soit fermé (CDC §6). Les entrées restent ensuite en pause."""
         with self._lock:
-            self.control.update(emergency=True, attempts=0, paused=f"arrêt d'urgence ({reason})")
+            self.control.update(emergency=True, attempts=0, paused=f"arrêt d'urgence ({reason})",
+                                paused_origin=rules.URGENCE)
             self._save_control()
         self.alert("critical", f"ARRÊT D'URGENCE demandé ({reason}) : fermeture de toutes les "
                                "positions")
@@ -809,6 +1035,7 @@ class Engine:
         """/pause : plus aucune nouvelle entrée ; les positions ouvertes restent gérées."""
         with self._lock:
             self.control["paused"] = reason
+            self.control["paused_origin"] = rules.MANUELLE
             self._save_control()
         self.alert("warning", f"Entrées en pause : {reason}")
 
@@ -818,15 +1045,26 @@ class Engine:
             refused = self.control["emergency"] or not self._control_loaded
             if not refused:
                 self.control["paused"] = ""
+                self.control["paused_origin"] = ""
                 markets = sorted(self.paused)
                 self.paused.clear()             # K8 : /reprendre lève aussi les pauses par marché
+                # D2 : ▶ Reprendre lève AUSSI les causes automatiques (règles 1, 2, plancher)
+                lifted = sorted({c["origin"] for c in self.control["auto"]})
+                self.control["auto"] = []
                 self._save_control()
         if refused:
             self.alert("warning", "Reprise refusée : arrêt d'urgence en cours ou état du "
                                   "moteur pas encore relu dans le journal")
             return
-        self.alert("info", "Entrées reprises" + (f" (marchés : {', '.join(markets)})"
-                                                 if markets else ""))
+        for name in self.brokers:               # plancher et références réarmés
+            try:
+                self.breakers.rearm(name)
+            except JournalUnavailable:
+                self.alert("error", f"{name} : disjoncteurs non réarmés (journal indisponible)")
+        details = [f"marchés : {', '.join(markets)}"] if markets else []
+        if lifted:
+            details.append(f"causes levées : {', '.join(lifted)}")
+        self.alert("info", "Entrées reprises" + (f" ({' ; '.join(details)})" if details else ""))
 
     def _emergency_close(self) -> None:
         if not self.control["emergency"]:
@@ -856,7 +1094,8 @@ class Engine:
         if not remaining:
             with self._lock:
                 self.control.update(emergency=False, paused="arrêt d'urgence terminé : "
-                                    "reprendre manuellement (/reprendre)")
+                                    "reprendre manuellement (/reprendre)",
+                                    paused_origin=rules.URGENCE)
             self.alert("critical", f"Arrêt d'urgence terminé en {self.control['attempts']} "
                                    "tentative(s) : toutes les positions sont fermées")
         elif self.control["attempts"] % self.settings.engine.emergency_alert_every == 0:
@@ -925,11 +1164,11 @@ class Engine:
 
     def status(self) -> str:
         """actif | en pause | arrêt d'urgence | arrêt de sécurité (CDC §7)."""
-        if any(self.breakers.safety_stopped(p) for p in self.brokers):
-            return "arrêt de sécurité"
         if self.control["emergency"]:
             return "arrêt d'urgence"
-        if self.control["paused"] or self.paused or not self._control_loaded:
+        if self.control["paused"] or self.paused or not self._control_loaded \
+                or self.control["auto"] \
+                or any(self.breakers.safety_stopped(p) for p in self.brokers):
             return "en pause"
         return "actif"
 

@@ -47,25 +47,41 @@ def test_breakers_are_per_platform(br):
     assert br.can_enter("capital", [], 0) is None         # A3 : l'autre plateforme continue
 
 
-# --- baisse depuis le plus haut (10 %) : arrêt de sécurité persistant ------------------------
+# --- décision D2 : règle 1 (10 %) et plancher (20 %), jamais de fermeture ---------------------
 
-def test_drawdown_triggers_persistent_safety_stop(tmp_path, clock):
+def test_drawdown_of_10_pct_is_rule_1_and_never_blocks_by_itself(tmp_path, clock):
+    """Règle 1 : 99 <= 110 x 0,90 -> événement « regle1 » (le moteur met en pause, rien n'est
+    fermé) ; les disjoncteurs eux-mêmes ne bloquent pas (la pause a une origine dans le
+    moteur). La référence repart du niveau atteint : pas de redéclenchement immédiat."""
     journal = Journal(tmp_path / "tradebot_demo.db", "demo")
     br = Breakers(RISK, journal, clock=lambda: clock["now"])
     br.update_equity("capital", 100.0)
     for day, equity in enumerate([110.0, 107.0, 104.0, 101.0, 99.0]):  # pertes < 3 %/jour
         clock["now"] = T0 + (day + 1) * 86_400
         events = br.update_equity("capital", equity)
-    assert "arret_securite" in events                    # 99 <= 110 × 0,90 (seuil 10 %)
-    assert "arrêt de sécurité" in br.can_enter("capital", [], 0)
-    # redémarrage du robot : l'arrêt de sécurité est toujours là (redémarrage manuel)
-    restarted = Breakers(RISK, journal, clock=lambda: clock["now"])
-    assert restarted.safety_stopped("capital")
+    assert events == ["regle1"]
+    assert br.can_enter("capital", [], 0) is None
     clock["now"] += 86_400
-    restarted.update_equity("capital", 93.0)
-    assert restarted.can_enter("capital", [], 0) is not None
-    restarted.reset_safety_stop("capital")                # commande manuelle du propriétaire
-    assert restarted.can_enter("capital", [], 0) is None
+    assert br.update_equity("capital", 98.0) == []        # pas de nouvelle baisse de 10 %
+
+
+def test_floor_of_20_pct_persists_until_the_owner_resumes(tmp_path, clock):
+    """Plancher : baisse de 20 % depuis le plus haut -> « plancher », gardé au redémarrage,
+    levé seulement par ▶ Reprendre (rearm), qui repart du capital actuel."""
+    journal = Journal(tmp_path / "tradebot_demo.db", "demo")
+    br = Breakers(RISK, journal, clock=lambda: clock["now"])
+    br.update_equity("capital", 100.0)
+    events = []
+    for day, equity in enumerate([97.0, 94.0, 91.0, 88.0, 85.0, 82.0, 79.0]):
+        clock["now"] = T0 + (day + 1) * 86_400
+        events += br.update_equity("capital", equity)
+    assert "plancher" in events and events.count("plancher") == 1
+    restarted = Breakers(RISK, journal, clock=lambda: clock["now"])
+    assert restarted.floor_reached("capital")
+    restarted.rearm("capital")                            # ▶ Reprendre du propriétaire
+    assert not restarted.floor_reached("capital")
+    clock["now"] += 86_400
+    assert "plancher" not in restarted.update_equity("capital", 78.0)
 
 
 # --- lecture du capital à confirmer (> 10 %) ---------------------------------------------------
@@ -81,7 +97,7 @@ def test_isolated_aberrant_read_triggers_nothing(br):
 def test_drop_confirmed_on_next_cycle_triggers(br):
     br.update_equity("binance", 100.0)
     assert br.update_equity("binance", 80.0) == ["lecture_a_confirmer"]
-    assert set(br.update_equity("binance", 80.0)) == {"pause_jour", "arret_securite"}
+    assert set(br.update_equity("binance", 80.0)) == {"pause_jour", "regle1", "plancher"}
 
 
 def test_isolated_spike_does_not_inflate_the_peak(br):
@@ -153,7 +169,7 @@ def test_adv12_steady_crash_cannot_hide_behind_equity_confirmation():
     events: list[str] = []
     for eq in (89, 87, 85, 83, 81, 79, 77, 75, 73, 71, 69):   # krach régulier : -31 %
         events += br.update_equity("binance", float(eq))
-    assert "arret_securite" in events and br.safety_stopped("binance")
+    assert "regle1" in events and "plancher" in events and br.floor_reached("binance")
 
 
 def test_isolated_aberrant_reading_is_still_ignored():
@@ -164,12 +180,13 @@ def test_isolated_aberrant_reading_is_still_ignored():
     assert not br.safety_stopped("binance")
 
 
-def test_adv13_unreadable_journal_at_restart_never_erases_safety_stop(tmp_path):
+def test_adv13_unreadable_journal_at_restart_never_erases_the_floor(tmp_path):
     j = BrokenJournal(tmp_path / "data" / "tradebot_demo.db", "demo")
     br = Breakers(RISK, j, clock=lambda: T0)
     br.update_equity("capital", 100.0)
     br.update_equity("capital", 92.0)
-    assert "arret_securite" in br.update_equity("capital", 85.0)   # -15 %
+    br.update_equity("capital", 80.0)
+    assert "plancher" in br.update_equity("capital", 80.0)        # -20 % confirmé
     j.broken = True                              # redémarrage, base illisible
     br2 = Breakers(RISK, j, clock=lambda: T0 + 60)
     assert br2.update_equity("capital", 85.0) == ["etat_inconnu"]
@@ -177,9 +194,9 @@ def test_adv13_unreadable_journal_at_restart_never_erases_safety_stop(tmp_path):
     j.broken = False                             # la base revient : rejeu des écritures
     j.flush()
     br3 = Breakers(RISK, j, clock=lambda: T0 + 120)
-    assert br3.safety_stopped("capital"), "arrêt de sécurité effacé du journal"
+    assert br3.floor_reached("capital"), "plancher effacé du journal"
     assert entry is not None, "entrée permise alors que l'état des disjoncteurs est inconnu"
-    assert br2.safety_stopped("capital")         # relu dès que le journal revient
+    assert br2.floor_reached("capital")          # relu dès que le journal revient
 
 
 def test_adv15_corrupt_breaker_state_is_a_prudent_safety_stop(tmp_path):
@@ -188,7 +205,7 @@ def test_adv15_corrupt_breaker_state_is_a_prudent_safety_stop(tmp_path):
     br = Breakers(RISK, j, clock=lambda: T0)
     assert br.safety_stopped("binance")
     assert br.can_enter("binance", [], 0) is not None
-    assert "arret_securite" in br.update_equity("binance", 100.0)        # alerte une fois
+    assert "etat_corrompu" in br.update_equity("binance", 100.0)         # alerte une fois
 
 
 def test_r15_breaker_state_with_wrong_types_is_a_prudent_safety_stop(tmp_path):
@@ -209,7 +226,7 @@ def test_non_finite_equity_never_freezes_the_peak(bad):
     br.update_equity("binance", 100.0)
     assert br.update_equity("binance", bad) == ["lecture_a_confirmer"]
     br.update_equity("binance", 50.0)
-    assert "arret_securite" in br.update_equity("binance", 50.0)
+    assert "plancher" in br.update_equity("binance", 50.0)
 
 
 def test_drawdown_bound_needs_two_readings_and_never_moves_the_peak():
@@ -220,6 +237,6 @@ def test_drawdown_bound_needs_two_readings_and_never_moves_the_peak():
     assert br.check_drawdown_bound("binance", 80.0) == []           # 1re lecture
     assert br.check_drawdown_bound("binance", 200.0) == []          # remise à zéro
     assert br.check_drawdown_bound("binance", 80.0) == []
-    assert br.check_drawdown_bound("binance", 80.0) == ["arret_securite"]
+    assert br.check_drawdown_bound("binance", 80.0) == ["regle1", "plancher"]
     assert br._state("binance").peak == 100.0
     assert br.check_drawdown_bound("binance", float("inf")) == []

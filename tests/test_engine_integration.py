@@ -279,9 +279,10 @@ def test_ip_ban_blocks_new_entries_and_alerts(tmp_path):
     assert any(lvl == "critical" and "418" in msg for lvl, msg in alerts)
 
 
-def test_safety_stop_closes_everything_and_blocks_entries(tmp_path):
-    """Étape 4 : baisse confirmée >= 15 % -> arrêt de sécurité, toutes les positions de la
-    plateforme fermées, plus aucune entrée (redémarrage manuel)."""
+def test_d2_drawdown_pauses_entries_and_never_closes_anything(tmp_path):
+    """Décision D2 : baisse confirmée de 20 % -> règle 1 ET plancher : entrées en pause avec
+    leur origine, AUCUNE position fermée, AUCUN arrêt d'urgence ; alerte qui peut recommander
+    l'arrêt d'urgence. Seul ▶ Reprendre lève le plancher."""
     broker = FakeBroker(DATA)
     equity = {"value": 10_000.0}
     broker.equity = lambda: equity["value"]
@@ -292,15 +293,20 @@ def test_safety_stop_closes_everything_and_blocks_entries(tmp_path):
                           1.0, 1e6, client_id="x1")
     equity["value"] = 8_000.0
     eng.cycle()                                     # chute de 20 % : à confirmer
-    assert broker.pos["x1"]["closed"] is False
-    eng.cycle()                                     # confirmée : arrêt de sécurité
-    assert broker.pos["x1"]["closed"] is True
-    assert journal.open_positions() == []
-    assert any(lvl == "critical" and "ARRÊT DE SÉCURITÉ" in msg for lvl, msg in alerts)
+    eng.cycle()                                     # confirmée : règle 1 + plancher
+    assert broker.pos["x1"]["closed"] is False      # JAMAIS de fermeture par une règle
+    assert len(journal.open_positions()) == 1
+    assert eng.control["emergency"] is False        # jamais d'arrêt d'urgence automatique
+    origins = {c["origin"] for c in eng.pause_causes()}
+    assert {"règle 1", "plancher"} <= origins
+    assert eng.status() == "en pause"
+    assert any("PLANCHER" in msg and "ARRÊT D'URGENCE" in msg for _, msg in alerts)
     calls = list(broker.open_calls)
     broker.i += 50
     eng.cycle()
     assert broker.open_calls == calls               # aucune nouvelle entrée
+    eng.resume_entries()                            # ▶ Reprendre du propriétaire
+    assert eng.pause_causes() == [] and not eng.breakers.floor_reached("binance")
 
 
 # --- étape 5 : arrêt d'urgence, pause, réconciliation ----------------------------------------
@@ -946,28 +952,14 @@ def test_decision_a2_risk_uses_the_platform_capital_only():
     assert risk <= SETTINGS.risk.risk_per_trade_pct + 1e-9
 
 
-def test_decision_a3_binance_safety_stop_never_closes_capital_positions(tmp_path):
-    """A3 : arrêt de sécurité par plateforme : Binance s'arrête, Capital.com continue."""
+def test_decision_a3_rules_are_per_platform(tmp_path):
+    """A3 conservée avec D2 : la règle 1 de Binance met en pause les marchés Binance, jamais
+    ceux de Capital.com ; aucune position n'est fermée."""
     broker, eng, journal, _ = _with_positions(tmp_path, n=1)
-
-    class CapitalStub:
-        closed: list = []
-
-        def close_position(self, pid):
-            self.closed.append(pid)
-
-        def quote(self, symbol):
-            return 1.08, 1.0801
-
-    cap = CapitalStub()
-    eng.brokers["capital"] = cap
-    journal.open_position("D1", "capital", "EURUSD", "buy", 500, 1.08, 1.07, 1.10,
-                          client_id="EURUSD-1")
-    eng.breakers._state("binance").safety_stop = "test A3"
-    eng._safety_close()
-    assert [r["platform"] for r in journal.open_positions()] == ["capital"]
-    assert cap.closed == []
-    assert eng.breakers.can_enter("capital", journal.open_positions(), 0) is None
+    eng._breaker_events("binance", ["regle1"])
+    assert eng.auto_causes("ETHUSDT", "binance") and eng.auto_causes("BTCUSDT", "binance")
+    assert eng.auto_causes("EURUSD", "capital") == []
+    assert broker.pos["u0"]["closed"] is False
 
 
 def test_decision_a4_gold_counts_as_forex_and_closes_for_the_weekend():
@@ -1216,10 +1208,10 @@ def test_real_crash_during_an_uncertain_order_still_triggers_the_safety_stop(tmp
                        qty=0.001, status="uncertain", stop=1.0, target=1e6, strategy="x")
     equity["v"] = 5_000.0
     eng._read_equity()
-    assert not eng.breakers.safety_stopped("binance")        # une seule lecture : attendre
+    assert not eng.breakers.floor_reached("binance")          # une seule lecture : attendre
     eng._read_equity()
-    assert eng.breakers.safety_stopped("binance")
-    assert any("ARRÊT DE SÉCURITÉ" in m for _, m in alerts)
+    assert eng.breakers.floor_reached("binance")
+    assert any("PLANCHER" in m for _, m in alerts)
 
 
 def test_uncertain_buy_value_prevents_a_false_safety_stop(tmp_path):
@@ -1237,4 +1229,5 @@ def test_uncertain_buy_value_prevents_a_false_safety_stop(tmp_path):
     equity["v"] = 7_500.0                                   # lu : -25 %, réel : inchangé
     for _ in range(3):
         eng._read_equity()
-    assert not eng.breakers.safety_stopped("binance")
+    assert not eng.breakers.floor_reached("binance")
+    assert not [c for c in eng.pause_causes() if c["origin"] in ("règle 1", "plancher")]

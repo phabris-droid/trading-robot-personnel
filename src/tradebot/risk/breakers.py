@@ -3,9 +3,14 @@
 Par plateforme (A3) :
 - perte du jour >= 3 % (depuis le capital de 00:00 UTC) : pause des entrées, reprise
   automatique le lendemain UTC ;
-- baisse depuis le plus haut >= max_drawdown_pct (10 %) : ARRÊT DE SÉCURITÉ — fermeture de tout sur la
-  plateforme, nouvelles entrées interdites, redémarrage MANUEL ; l'état est persistant
-  (journal) et survit à un redémarrage du robot.
+- RÈGLE 1 (décision D2, 30 nov.) : baisse >= max_drawdown_pct (10 %) depuis le plus haut ->
+  événement « regle1 » : le moteur met les entrées de la plateforme en pause (JAMAIS de
+  fermeture) ; la référence repart du niveau atteint (une nouvelle baisse de 10 % depuis le
+  plus haut suivant redéclenche) ;
+- PLANCHER : baisse >= rules.floor_pct (20 %) depuis le plus haut -> événement « plancher » :
+  pause sans reprise automatique (seul ▶ Reprendre la lève, et réarme les références) ;
+- état enregistré illisible -> « etat_corrompu » : pause prudente, reprise manuelle.
+L'état est persistant (journal) et survit à un redémarrage du robot.
 Toutes plateformes :
 - 4 positions ouvertes au maximum ; au plus 2 positions forex, l'or compris (A4) ;
 - 10 trades par jour au maximum : ouvertures, jour UTC (A8).
@@ -46,19 +51,21 @@ class PlatformState:
     last: float = 0.0                 # dernière lecture confirmée
     pending: float | None = None      # lecture en attente de confirmation (> 10 %)
     paused_day: str = ""              # jour UTC de la pause « perte du jour »
-    safety_stop: str = ""             # raison de l'arrêt de sécurité (vide = aucun)
+    safety_stop: str = ""             # ancien arrêt de sécurité / état corrompu (vide = aucun)
+    rule1_ref: float = 0.0            # D2 : plus haut depuis le dernier déclenchement règle 1
+    floor_hit: str = ""               # D2 : raison du plancher atteint (vide = non atteint)
 
 
 
 def _check_types(s: PlatformState) -> None:
     """R15 : un état aux types faux (plus haut nul, texte à la place d'un nombre) est traité
     comme corrompu : arrêt de sécurité prudent, jamais un disjoncteur désactivé."""
-    numbers = (s.day_start, s.peak, s.last)
+    numbers = (s.day_start, s.peak, s.last, s.rule1_ref)
     if not all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in numbers):
         raise TypeError("nombres attendus")
     if s.pending is not None and not isinstance(s.pending, (int, float)):
         raise TypeError("lecture en attente illisible")
-    if not all(isinstance(x, str) for x in (s.day, s.paused_day, s.safety_stop)):
+    if not all(isinstance(x, str) for x in (s.day, s.paused_day, s.safety_stop, s.floor_hit)):
         raise TypeError("textes attendus")
 
 class Breakers:
@@ -121,7 +128,7 @@ class Breakers:
         events: list[str] = []
         if platform in self._corrupt_events:
             self._corrupt_events.discard(platform)
-            events.append("arret_securite")
+            events.append("etat_corrompu")
         # audit du 30 nov. : « inf » passait ce test et figeait le plus haut à l'infini
         # (arrêt de sécurité désactivé pour toujours) : toute valeur non finie est ignorée
         if not (isinstance(equity, (int, float)) and math.isfinite(equity) and equity > 0):
@@ -142,43 +149,78 @@ class Breakers:
                 events.append("reprise_jour")
             s.day, s.day_start, s.paused_day = today, equity, ""
         s.peak = max(s.peak, equity)
+        s.rule1_ref = max(s.rule1_ref or s.peak, equity)
         if s.day_start > 0 and not s.paused_day:
             loss = (s.day_start - equity) / s.day_start * 100
             if loss >= self.risk.daily_loss_pct:
                 s.paused_day = today
                 events.append("pause_jour")
-        if s.peak > 0 and not s.safety_stop:
-            drawdown = (s.peak - equity) / s.peak * 100
-            if drawdown >= self.risk.max_drawdown_pct:
-                s.safety_stop = (f"baisse de {drawdown:.1f} % depuis le plus haut "
-                                 f"({s.peak:.2f} -> {equity:.2f})")
-                events.append("arret_securite")
+        events += self._drawdown_events(s, equity)
         self._save(platform)
         return events
+
+    def _drawdown_events(self, s: PlatformState, equity: float) -> list[str]:
+        """D2 : règle 1 (baisse depuis la référence) et plancher (baisse depuis le plus haut).
+        Aucun de ces événements ne ferme quoi que ce soit : le moteur met en pause."""
+        events = []
+        if s.rule1_ref > 0 and (s.rule1_ref - equity) / s.rule1_ref * 100                 >= self.risk.max_drawdown_pct:
+            s.rule1_ref = equity                 # référence réarmée au niveau atteint
+            events.append("regle1")
+        if s.peak > 0 and not s.floor_hit:
+            drawdown = (s.peak - equity) / s.peak * 100
+            if drawdown >= self.risk.rules.floor_pct:
+                s.floor_hit = (f"baisse de {drawdown:.1f} % depuis le plus haut "
+                               f"({s.peak:.2f} -> {equity:.2f})")
+                events.append("plancher")
+        return events
+
+    def drawdown_pct(self, platform: str) -> float:
+        """Baisse actuelle depuis le plus haut (%), pour les alertes."""
+        s = self._state(platform)
+        return (s.peak - s.last) / s.peak * 100 if s.peak > 0 and s.last > 0 else 0.0
+
+    def rearm(self, platform: str) -> None:
+        """▶ Reprendre du propriétaire : plancher et ancien arrêt levés, références repartent
+        du capital actuel (sinon le plancher se redéclencherait aussitôt)."""
+        s = self._state(platform)
+        if platform in self.unknown:
+            raise JournalUnavailable("état des disjoncteurs illisible", 0)
+        if s.floor_hit or s.safety_stop:
+            s.peak = s.last or s.peak
+        s.floor_hit, s.safety_stop = "", ""
+        s.rule1_ref = s.last or s.rule1_ref
+        self._bound_hits.pop(platform, None)
+        self._save(platform)
+
+    def floor_reached(self, platform: str) -> str:
+        return self._state(platform).floor_hit
 
     def check_drawdown_bound(self, platform: str, upper_bound: float) -> list[str]:
         """Audit du 30 nov. : pendant un ordre incertain (M4-b), le capital lu n'est pas retenu
         (achat peut-être exécuté mais non compté). Le moteur passe une BORNE HAUTE du capital
-        réel (capital lu + valeur de l'ordre incertain). Si même cette borne montre une baisse
-        >= max_drawdown_pct depuis le plus haut, 2 lectures de suite, la baisse est réelle :
-        arrêt de sécurité. Rien d'autre n'est modifié (plus haut, jour, dernière valeur)."""
+        réel (capital lu + valeur de l'ordre incertain). Si même cette borne franchit la règle 1
+        ou le plancher, 2 lectures de suite, la baisse est réelle : mêmes événements que
+        update_equity (pause, jamais de fermeture). Le plus haut n'est jamais modifié."""
         s = self._state(platform)
         ok = (isinstance(upper_bound, (int, float)) and math.isfinite(upper_bound)
               and upper_bound > 0)
-        if platform in self.unknown or s.safety_stop or not ok or s.peak <= 0:
+        if platform in self.unknown or not ok or s.peak <= 0:
             self._bound_hits.pop(platform, None)
             return []
-        drawdown = (s.peak - upper_bound) / s.peak * 100
-        if drawdown < self.risk.max_drawdown_pct:
+        ref = s.rule1_ref or s.peak
+        hit_rule1 = (ref - upper_bound) / ref * 100 >= self.risk.max_drawdown_pct
+        hit_floor = (not s.floor_hit and (s.peak - upper_bound) / s.peak * 100
+                     >= self.risk.rules.floor_pct)
+        if not (hit_rule1 or hit_floor):
             self._bound_hits.pop(platform, None)
             return []
         self._bound_hits[platform] = self._bound_hits.get(platform, 0) + 1
         if self._bound_hits[platform] < 2:
             return []
-        s.safety_stop = (f"baisse d'au moins {drawdown:.1f} % depuis le plus haut "
-                         f"({s.peak:.2f} -> {upper_bound:.2f} au mieux, ordre incertain en cours)")
+        self._bound_hits.pop(platform, None)
+        events = self._drawdown_events(s, upper_bound)
         self._save(platform)
-        return ["arret_securite"]
+        return events
 
     # --- contrôles d'entrée -------------------------------------------------------------------
 
@@ -188,7 +230,7 @@ class Breakers:
         if platform in self.unknown:
             return "état des disjoncteurs inconnu (journal illisible) : entrées refusées"
         if s.safety_stop:
-            return f"arrêt de sécurité ({s.safety_stop}) : redémarrage manuel nécessaire"
+            return f"état prudent ({s.safety_stop}) : ▶ Reprendre après vérification"
         if s.paused_day == utc_day(self._clock()):
             return f"perte du jour >= {self.risk.daily_loss_pct:g} % : reprise demain (UTC)"
         if len(open_rows) >= self.risk.max_open_positions:
@@ -203,13 +245,3 @@ class Breakers:
 
     def safety_stopped(self, platform: str) -> str:
         return self._state(platform).safety_stop
-
-    def reset_safety_stop(self, platform: str) -> None:
-        """Redémarrage MANUEL après un arrêt de sécurité (commande du propriétaire, étape 8).
-        Le plus haut repart du capital actuel."""
-        s = self._state(platform)
-        if platform in self.unknown:
-            raise JournalUnavailable("état des disjoncteurs illisible", 0)
-        s.safety_stop = ""
-        s.peak = s.last
-        self._save(platform)
