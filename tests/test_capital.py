@@ -1,5 +1,6 @@
 """Client Capital.com CFD (CDC §2, §6) — réseau entièrement simulé par respx."""
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
@@ -665,3 +666,26 @@ def test_wrong_credentials_are_never_retried(clock):
         with pytest.raises(ApiError, match="refusée"):
             cap.login()
     assert route.call_count == 1
+
+
+def test_unreadable_confirmation_falls_back_to_the_open_positions(mock, cap, clock):
+    """Audit trading du 30 nov. : ordre ACCEPTÉ (dealReference reçue) mais /confirms toujours
+    en 404 -> l'ordre restait incertain pour toujours et la vraie position (stop posé) était
+    prise pour une position « manuelle ». Après 3 confirmations illisibles, recherche dans
+    /positions par marché, sens, taille et heure : la position est retrouvée et suivie."""
+    mock.post(host=HOST, path="/api/v1/positions").respond(json={"dealReference": "o_1"})
+    confirms = mock.get(host=HOST, path="/api/v1/confirms/o_1").respond(
+        404, json={"errorCode": "error.not-found.dealReference"})
+    created = datetime.fromtimestamp(clock["now"], UTC).strftime("%Y-%m-%dT%H:%M:%S")
+    listing = mock.get(host=HOST, path="/api/v1/positions").respond(
+        json={"positions": [_position(deal_id="D7", created=created)]})
+    with pytest.raises(OrderUncertain):
+        cap.open_position("EURUSD", "buy", 500, 1.07, 1.10, "EURUSD-1")
+    for _ in range(2):                                   # 2e et 3e confirmation illisibles
+        with pytest.raises(OrderUncertain):
+            cap.recover_order("EURUSD-1", "EURUSD", 1.07, 1.10, side="buy", qty=500)
+    assert listing.call_count == 0
+    assert cap.recover_order("EURUSD-1", "EURUSD", 1.07, 1.10, side="buy", qty=500) == "D7"
+    assert confirms.call_count >= 3 and listing.call_count >= 1
+    assert cap.position("D7")["client_id"] == "EURUSD-1"
+    assert "D7" not in [p["deal_id"] for p in cap.manual_positions()]

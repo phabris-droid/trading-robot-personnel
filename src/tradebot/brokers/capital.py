@@ -80,6 +80,7 @@ MAX_CANDLES = 1000
 MAX_HISTORY_RANGE_H = 990          # période maximale d'une requête d'historique (< 1000 h)
 HOUR_S = 3600
 ABSENCES_TO_CLOSE = 2          # CDC §6 : fermée seulement après 2 absences consécutives
+CONFIRM_TRIES_BEFORE_SEARCH = 3  # confirmation illisible 3 fois -> recherche dans /positions
 ABSENCE_MIN_GAP_S = 5         # T11 : 2 absences séparées d'au moins 5 s (2 cycles)
 CLOSE_MARGIN_S = 120          # ADV11 : bougie close seulement 2 min après son heure de fin
 UNCERTAIN_MATCH_WINDOW_S = 120  # une position ouverte jusqu'à 2 min avant l'envoi peut être la nôtre
@@ -566,13 +567,22 @@ class CapitalCFD(Broker):
             "sent": created_ts if created_ts is not None else self._clock(), "absences": 0})
         if reference and not pend.get("deal_reference"):
             pend["deal_reference"] = reference
-        if pend.get("deal_reference"):
+        if pend.get("deal_reference") and \
+                pend.get("confirm_failures", 0) < CONFIRM_TRIES_BEFORE_SEARCH:
             try:
                 return self._from_confirmation(self._confirm(pend["deal_reference"], client_id),
                                                client_id)
             except OrderRejected:
                 return None
-        # pas de référence : recherche parmi les positions ouvertes non suivies
+            except OrderUncertain:
+                # audit du 30 nov. : confirmation toujours illisible (404, dealId absent) ->
+                # après CONFIRM_TRIES_BEFORE_SEARCH essais, recherche dans les positions
+                # ouvertes (sinon la vraie position, stop posé, restait « manuelle »)
+                pend["confirm_failures"] = pend.get("confirm_failures", 0) + 1
+                if pend["confirm_failures"] < CONFIRM_TRIES_BEFORE_SEARCH:
+                    raise
+        # pas de référence (ou confirmation introuvable) : recherche parmi les positions
+        # ouvertes non suivies
         known = set(self._positions)
         for p in self._open_on_platform():
             if (p["deal_id"] not in known and p["epic"] == symbol and p["side"] == pend["side"]
