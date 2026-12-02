@@ -134,16 +134,22 @@ Capital.com (sans commission) restent à valider avec les clés démo.
 | Déclencheur | Seuil | Action |
 |---|---|---|
 | Perte du jour | 3 % | pause des entrées jusqu'au lendemain (UTC) |
-| Baisse depuis le plus haut | **[V3] 10 %** (15 % en V2, décision du 23 nov.) | arrêt de sécurité : tout est fermé, redémarrage manuel |
+| **[V3] Règle 1** : baisse depuis le plus haut | 10 % (15 % en V2, D1) | pause des entrées de chaque marché de la plateforme, levée quand sa baisse s'arrête ; **rien n'est fermé** (D2) |
+| **[V3] Plancher** : baisse depuis le plus haut | 20 % | pause sans reprise automatique ; le robot peut recommander l'arrêt d'urgence, jamais l'exécuter (D2) |
+| **[V3] Règle 2** : clôtures journalières en baisse d'affilée | 3 | pause 24 h (actif ou plateforme), puis test « baisse arrêtée » (D2) |
+| **[V3] Règle 3** : hausse d'une position | 10 % | suggestions à valider, rien d'automatique (D2) |
 | Positions ouvertes | 4 toutes plateformes, 2 forex or compris (A4) | entrée refusée |
 | Trades par jour | 10 ouvertures, jour UTC (A8) | entrée refusée |
 
+- **[V3] Principes D2** : l'arrêt d'urgence n'est déclenché que par le propriétaire (taper ARRÊT) ; les règles ne ferment jamais rien ; chaque pause a une origine (manuelle, système, règle 1, règle 2, plancher, perte du jour) ; une pause manuelle ou d'après arrêt d'urgence n'est levée que par ▶ Reprendre ; un redémarrage ne lève aucune pause.
+- **[V3] « Baisse arrêtée »** : aucun nouveau plus bas sur 6 bougies 1 h, clôture au-dessus de la moyenne 20, moyenne qui ne descend plus.
+- **[V3] `/ouvrir`** : ouverture forcée pendant une pause, confirmée ; toutes les limites et le stop chez la plateforme s'appliquent ; les analystes avertissent sans bloquer ; jamais malgré une cause système. La pause reste active.
 - **[V3]** Les ordres au statut incertain comptent dans ces plafonds.
 - Lecture du capital : une variation de plus de 10 % doit être confirmée au cycle suivant,
   **[V3] dans le même sens** (un krach régulier ne peut pas se cacher derrière des remises en
   attente). **[V3]** Capital non confirmé récemment, ou ordre incertain en cours : aucune
   entrée, disjoncteurs non évalués.
-- **[V3]** État des disjoncteurs illisible : arrêt de sécurité par prudence ; journal illisible
+- **[V3]** État des disjoncteurs illisible : pause « système » par prudence ; journal illisible
   au démarrage : entrées refusées et état jamais écrasé.
 - Bornes de configuration ; **[V3]** `NaN` et l'infini refusés.
 - Journaux démo et réel séparés.
@@ -265,7 +271,7 @@ Reprendre, ARRÊT D'URGENCE avec confirmation ; lisible sur téléphone ; rafra�
 
 **Commandes Telegram** (chat **[V3] et auteur** = propriétaire) : `/statut`, `/positions`,
 `/trades`, `/pnl`, `/vie`, `/rapport`, `/news`, `/agenda`, `/audit`, `/pret`, `/pause`,
-`/reprendre` (**[V3]** lève aussi les pauses par marché), `/urgence` puis `/confirmer` (60 s).
+`/reprendre` (**[V3]** lève aussi les pauses par marché), `/urgence` puis taper ARRÊT (60 s), **[V3]** `/ouvrir` et `/valider` puis `/confirmer`.
 
 **Notifications automatiques** : ouvertures et fermetures, blocages, annonces majeures 1 h
 avant, disjoncteurs, erreurs, robot muet depuis 5 min ; **[V3]** événements géopolitiques,
@@ -372,7 +378,7 @@ Le passage en réel se décide sur la mécanique, pas sur les gains.
 
 **Contrôles pendant la démo** : J1 capital des deux plateformes, `/vie`, aucune erreur ; J1 à
 J7 chaque trade a son stop visible chez la plateforme ; J3 `/pause`, `/reprendre`, `/urgence`
-+ `/confirmer` ferment tout ; J4 redémarrage qui reprend les positions ; chaque dimanche :
++ ARRÊT ferment tout ; J4 redémarrage qui reprend les positions ; chaque dimanche :
 audit, revalidation, veille de référence et analyse des pertes.
 
 **Critères « PRÊT » (`/pret`)** : ≥ 30 trades clôturés ; ≥ 14 jours ; 0 erreur d'ordre, de
@@ -443,7 +449,8 @@ automatique des stratégies.
 | A9 | Calendrier : flux JSON public | 6 nov. |
 | A10 | Compte hors USD : conversion, sinon pause en réel | 6 nov., complété le 18 nov. |
 | A11 | Risque ouvert > 5 % par plateforme | 6 nov. |
-| D1 | Arrêt de sécurité à 10 % de baisse (au lieu de 15 %), par plateforme | 23 nov. |
+| D1 | Seuil de baisse à 10 % (au lieu de 15 %), par plateforme | 23 nov. |
+| D2 | Règles de pause avec origine ; plus aucune fermeture automatique sur baisse ; plancher 20 % ; 3 jours de baisse ; suggestions à +10 % ; `/ouvrir` | 30 nov. |
 | S1 | Anti-force-brute par adresse IP | 9 nov. |
 | S5 | Déploiement par commande forcée | 9 nov. |
 | S6 | Sauvegardes : clé publique + copie externe | 9 nov. |
