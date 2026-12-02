@@ -233,7 +233,7 @@ reports:
 
 dashboard:
   port: 8080
-  refresh_seconds: 10
+  refresh_seconds: 5               # validé par le propriétaire (30 nov.)
 
 storage:
   demo_db: data/tradebot_demo.db
