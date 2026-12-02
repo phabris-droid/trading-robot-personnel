@@ -225,3 +225,57 @@ def test_analysis_falls_back_to_calculations_when_the_ai_fails(tmp_path):
     eng.writer = broken
     eng._breaker_events("binance", ["regle1"])
     assert "Cause" in alerts[-1][1] and "RSI 14" in alerts[-1][1]
+
+
+# --- relecture du 2 décembre --------------------------------------------------------------------
+
+def test_one_unreadable_market_never_blocks_the_rules_of_the_others(tmp_path):
+    broker = Broker(RECOVERED)
+    eng, journal, alerts = _engine(tmp_path, broker)
+    eng._breaker_events("binance", ["regle1"])
+    real = broker.candles
+
+    def flaky(symbol, limit=300):
+        if symbol == "BTCUSDT":
+            raise ConnectionError("panne")
+        return real(symbol, limit)
+    broker.candles = flaky
+    eng._apply_rules(NOW)
+    assert eng.auto_causes("BTCUSDT", "binance")            # illisible : reste en pause
+    assert not [c for c in eng.auto_causes("ETHUSDT", "binance")
+                if c["origin"] == rules.REGLE1]             # les autres sont bien évalués
+
+
+def test_rule_2_is_retried_when_the_data_was_missing(tmp_path):
+    broker = Broker(FALLING)
+    eng, journal, alerts = _engine(tmp_path, broker)
+    real = broker.candles
+
+    def down(symbol, limit=300):
+        raise ConnectionError("panne")
+    broker.candles = down
+    eng._check_rule2(NOW)
+    assert "BTCUSDT" not in eng.control["rule2_day"]
+    broker.candles = real
+    eng._check_rule2(NOW)
+    assert "BTCUSDT" in eng.control["rule2_day"]
+
+
+def test_forced_open_never_overrides_a_system_pause(tmp_path):
+    broker = QuoteBroker(RECOVERED)
+    eng, journal, alerts = _engine(tmp_path, broker)
+    eng._pause("BTCUSDT", "position X à vérifier")
+    eng.request_forced_open("BTCUSDT", "buy")
+    eng._process_requests()
+    assert journal.open_positions() == []
+    assert any("ouverture forcée refusée" in m and "à vérifier" in m for _, m in alerts)
+
+
+def test_suggestions_of_a_closed_position_disappear(tmp_path):
+    broker = QuoteBroker(RECOVERED)
+    eng, journal, alerts = _engine(tmp_path, broker)
+    eng._new_suggestion({"id": "ferme", "platform": "binance", "market": "BTCUSDT"},
+                        "conserver", "x")
+    eng.control["gain_done"].append("ferme")
+    eng._check_gains()
+    assert eng.suggestions() == [] and eng.control["gain_done"] == []

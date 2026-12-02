@@ -849,7 +849,13 @@ class Engine:
             broker = self.brokers.get(c["platform"])
             if broker is None:
                 continue
-            df = self._recovery_candles(broker, c["market"])
+            try:                                      # un marché illisible n'arrête pas les autres
+                df = self._recovery_candles(broker, c["market"])
+            except Exception as exc:  # noqa: BLE001 - bougies illisibles : reste en pause
+                self.alert("error", f"{c['market']} : test « baisse arrêtée » impossible "
+                                    f"({type(exc).__name__}) — reste en pause",
+                           key=f"regles:{c['market']}")
+                continue
             last_ts = int(df["close_ts"].iloc[-1]) if len(df) else 0
             key = f"{c['origin']}:{c['platform']}:{c['market']}"
             if self._rule_checked.get(key) == last_ts:
@@ -893,8 +899,16 @@ class Engine:
                     continue
                 if done.get(market.symbol) == today:
                     continue
-                df = self.brokers[market.platform].candles(market.symbol,
-                                                           limit=24 * (r.down_days + 2))
+                try:
+                    df = self.brokers[market.platform].candles(
+                        market.symbol, limit=24 * (r.down_days + 2))
+                except Exception as exc:  # noqa: BLE001 - nouvel essai au cycle suivant
+                    self.alert("error", f"{market.symbol} : règle 2 non évaluée "
+                                        f"({type(exc).__name__}), nouvel essai",
+                               key=f"regle2:{market.symbol}")
+                    continue
+                if df is None or df.empty:
+                    continue                          # pas de données : jamais « faite »
                 streak = rules.down_streak(rules.daily_closes(df, now, offset))
                 with self._lock:
                     done[market.symbol] = today
@@ -953,6 +967,7 @@ class Engine:
         """Règle 3 : position (ou solde) en hausse de gain_pct % -> suggestions argumentées,
         une seule fois par position (par palier pour le solde). Rien n'est exécuté."""
         r = self.settings.risk.rules
+        self._forget_closed_positions()
         if r.gain_scope in ("position", "les_deux"):
             for row in self._open_rows():
                 if row["id"] in self.control["gain_done"]:
@@ -960,7 +975,10 @@ class Engine:
                 broker = self.brokers.get(row["platform"])
                 if broker is None:
                     continue
-                bid, ask = broker.quote(row["market"])
+                try:
+                    bid, ask = broker.quote(row["market"])
+                except Exception:  # noqa: BLE001 - cotation indisponible : prochain cycle
+                    continue
                 price = bid if row["side"] == "buy" else ask
                 gain = rules.gain_pct(row["side"], float(row["entry"]), price)
                 if gain >= r.gain_pct:
@@ -984,6 +1002,17 @@ class Engine:
                         refs[name] = value              # palier suivant : +gain_pct % de plus
                         self._save_control()
                     self._suggest_balance(name, value, ref)
+
+    def _forget_closed_positions(self) -> None:
+        """Suggestions et mémoire d'une position fermée : retirées."""
+        ids = {r["id"] for r in self._open_rows()}
+        with self._lock:
+            kept = [s for s in self.control["suggestions"] if s["position_id"] in ids]
+            done = [i for i in self.control["gain_done"] if i in ids]
+            if kept == self.control["suggestions"] and done == self.control["gain_done"]:
+                return
+            self.control["suggestions"], self.control["gain_done"] = kept, done
+            self._save_control()
 
     def _suggest_for(self, row: dict, price: float, gain: float) -> None:
         buy = row["side"] == "buy"
@@ -1132,7 +1161,19 @@ class Engine:
         if self.control["emergency"]:
             self.alert("warning", f"{symbol} : ouverture forcée refusée (arrêt d'urgence)")
             return
-        refusal = self._engine_checks(symbol, market.platform, forced=True)
+        # la dérogation lève les pauses manuelles et automatiques, JAMAIS une cause système
+        # (position à vérifier, ordre incertain, état illisible) ni une IP bannie
+        system = [c["reason"] for c in self.auto_causes(symbol, market.platform)
+                  if c["origin"] == rules.SYSTEME]
+        if symbol in self.paused:
+            system.append(self.paused[symbol])
+        if symbol in self.blocked:
+            system.append("ordre incertain en cours")
+        if not self._control_loaded or self.control.get("paused_origin") == rules.SYSTEME:
+            system.append("état du moteur illisible")
+        if self._banned(market.platform, int(self._clock())):
+            system.append("IP bannie par la plateforme")
+        refusal = "; ".join(system) or self._engine_checks(symbol, market.platform, forced=True)
         if refusal:
             self.alert("warning", f"{symbol} : ouverture forcée refusée — {refusal}")
             return

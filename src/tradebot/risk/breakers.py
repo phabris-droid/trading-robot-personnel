@@ -119,7 +119,8 @@ class Breakers:
 
     def update_equity(self, platform: str, equity: float) -> list[str]:
         """Prend en compte une lecture du capital. Renvoie les événements déclenchés :
-        « pause_jour », « arret_securite », « reprise_jour », « lecture_a_confirmer »."""
+        « pause_jour », « regle1 », « plancher », « etat_corrompu »,
+        « reprise_jour », « lecture_a_confirmer »."""
         s = self._state(platform)
         if platform in self.unknown:
             return ["etat_inconnu"]              # rien n'est évalué ni sauvegardé
