@@ -273,6 +273,12 @@ def state(_user: str = Depends(require_auth)) -> dict:
         "pnl": pnl_summary(journal, now),
         "evenements": journal.events(50) if journal else [],
         "marches_en_pause": e.paused_markets(),   # A4 : copie sous verrou
+        # D2 : causes de pause avec origine, suggestions à valider, analyses, marchés ouvrables
+        "causes": e.pause_causes(),
+        "suggestions": e.suggestions(),
+        "analyses": e.analyses()[:20],
+        "marches": [{"symbole": m.symbol, "sens": list(m.sides)}
+                    for m in e.settings.markets if m.enabled],
         "rafraichissement_s": e.settings.dashboard.refresh_seconds,   # K6 : config.yaml
     }
 
@@ -289,14 +295,35 @@ def resume(_user: str = Depends(require_auth)) -> dict:
     return {"statut": _engine().status()}
 
 
-@app.post("/api/urgence")
-async def emergency(request: Request, _user: str = Depends(require_auth)) -> dict:
-    """ARRÊT D'URGENCE : fermer toutes les positions. Confirmation explicite obligatoire."""
+async def _confirmed_body(request: Request) -> dict:
+    """Corps JSON d'une commande sensible : confirmation explicite obligatoire."""
     try:
         body = await request.json()
     except ValueError:
         body = {}
     if not isinstance(body, dict) or body.get("confirmer") is not True:
         raise HTTPException(400, "confirmation requise : {\"confirmer\": true}")
+    return body
+
+
+@app.post("/api/ouvrir")
+async def forced_open(request: Request, _user: str = Depends(require_auth)) -> dict:
+    """D2 : ouverture forcée pendant une pause (exécutée par le moteur au cycle suivant)."""
+    body = await _confirmed_body(request)
+    return {"message": _engine().request_forced_open(str(body.get("marche", "")),
+                                                     str(body.get("sens", "")))}
+
+
+@app.post("/api/suggestion")
+async def suggestion(request: Request, _user: str = Depends(require_auth)) -> dict:
+    """D2 : suggestion de la règle 3 validée par le propriétaire."""
+    body = await _confirmed_body(request)
+    return {"message": _engine().validate_suggestion(str(body.get("id", "")))}
+
+
+@app.post("/api/urgence")
+async def emergency(request: Request, _user: str = Depends(require_auth)) -> dict:
+    """ARRÊT D'URGENCE : fermer toutes les positions. Confirmation explicite obligatoire."""
+    await _confirmed_body(request)
     _engine().request_emergency_stop("tableau de bord")
     return {"statut": _engine().status()}

@@ -111,7 +111,12 @@
   .filters button { padding: .25rem .6rem; font-size: .78rem; border-radius: 8px; }
   .filters button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent);
                                          color: #fff; }
-  .paused-list { display: flex; flex-wrap: wrap; gap: 6px; }
+  .forced { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .forced select { font: inherit; padding: .5rem; border-radius: 8px; min-width: 0; flex: 1;
+                   border: 1px solid var(--line); background: var(--panel-2); color: var(--text); }
+  #info { color: var(--accent); margin: 10px 0 0; } #info:empty { display: none; }
+  details summary { cursor: pointer; } details pre { white-space: pre-wrap; font: inherit;
+                   font-size: .85rem; overflow-wrap: anywhere; margin: 6px 0 0; }
 
   /* --- fenêtre de confirmation (sans formulaire : CSP form-action 'none') ------------- */
   dialog { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel);
@@ -177,10 +182,24 @@
       </div>
       <p class="muted" style="margin:10px 0 0">La pause bloque les nouvelles entrées ; les
         positions ouvertes gardent leur stop chez la plateforme.</p>
+      <div class="forced" role="group" aria-label="Ouverture forcée">
+        <select id="f-marche" aria-label="Marché"></select>
+        <select id="f-sens" aria-label="Sens"></select>
+        <button id="ouvrir">Ouverture forcée</button>
+      </div>
+      <p id="info" role="status"></p>
     </section>
     <section id="bloc-pause" hidden>
-      <h2>Marchés en pause</h2>
-      <div id="pauses" class="paused-list"></div>
+      <h2>Causes de pause</h2>
+      <ol id="causes" class="events"></ol>
+    </section>
+    <section id="bloc-sugg" hidden>
+      <h2>Suggestions à valider</h2>
+      <ol id="suggestions" class="events"></ol>
+    </section>
+    <section>
+      <h2>Alertes et analyses</h2>
+      <ol id="analyses" class="events"></ol>
     </section>
     <section>
       <h2>Journal
@@ -295,6 +314,39 @@ function journal() {
     : `<li class="empty">aucun événement</li>`;
 }
 
+let marches = [], versionAnalyses = "";
+function regles(s) {
+  const causes = s.causes || [], sugg = s.suggestions || [], ana = s.analyses || [];
+  $("bloc-pause").hidden = causes.length === 0;
+  $("causes").innerHTML = causes.map((c) => `<li><div class="meta"><span class="chip warning">${txt(c.origin)}</span>` +
+    `<b>${txt(c.cible)}</b></div><div class="msg">${txt(c.reason)}</div><div class="muted">` +
+    (c.auto ? "reprise automatique possible" + (c.until ? `, pas avant le ${txt(heure(c.until))}` : "")
+            : "seul ▶ Reprendre la lève") + "</div></li>").join("");
+  $("bloc-sugg").hidden = sugg.length === 0;
+  $("suggestions").innerHTML = sugg.map((x) => `<li><div class="meta"><span class="chip info">${txt(x.id)}</span>` +
+    `<b>${txt(x.market)}</b></div><div class="msg">${txt(x.text)}</div>` +
+    `<button data-sugg="${txt(x.id)}">Valider</button></li>`).join("");
+  // ne redessine l'historique que s'il change : une analyse dépliée reste ouverte
+  const version = JSON.stringify(ana.map((x) => x.ts));
+  if (version !== versionAnalyses) {
+    versionAnalyses = version;
+    $("analyses").innerHTML = ana.length ? ana.map((x) => `<li><details><summary>${txt(x.titre)} ` +
+      `<span class="muted num">${txt(heure(x.ts))}</span></summary><pre>${txt(x.texte)}</pre></details></li>`).join("")
+      : `<li class="empty">aucune analyse pour l'instant</li>`;
+  }
+  const liste = (s.marches || []).map((m) => m.symbole).join();
+  if (liste !== marches.map((m) => m.symbole).join()) {
+    marches = s.marches || [];
+    $("f-marche").innerHTML = marches.map((m) => `<option>${txt(m.symbole)}</option>`).join("");
+    sensPossibles();
+  }
+}
+function sensPossibles() {
+  const m = marches.find((x) => x.symbole === $("f-marche").value);
+  $("f-sens").innerHTML = (m ? m.sens : []).map((v) =>
+    `<option value="${txt(v)}">${v === "buy" ? "achat" : "vente"}</option>`).join("");
+}
+
 async function charger() {
   try {
     const r = await fetch("/api/state", {credentials: "same-origin", cache: "no-store"});
@@ -336,10 +388,7 @@ async function charger() {
                            `<b class="${t.pnl >= 0 ? "pos" : "neg"}">${txt(signe(t.pnl))}</b>`]),
       [3, 4, 5, 6, 7]);
 
-    const pauses = Object.entries(s.marches_en_pause || {});
-    $("bloc-pause").hidden = pauses.length === 0;
-    $("pauses").innerHTML = pauses.map(([m, why]) =>
-      `<span class="chip warning" title="${txt(why)}">${txt(m)}</span>`).join("");
+    regles(s);
 
     derniersEvenements = s.evenements;
     journal();
@@ -372,6 +421,7 @@ async function action(chemin, corps) {
     const r = await fetch(chemin, {method: "POST", credentials: "same-origin",
       headers: {"Content-Type": "application/json"}, body: JSON.stringify(corps || {})});
     if (!r.ok) $("erreur").textContent = "Échec de la commande : HTTP " + r.status;
+    else $("info").textContent = (await r.json()).message || "";
   } catch (err) {
     $("erreur").textContent = "Échec de la commande : " + err.message;
   }
@@ -389,6 +439,18 @@ $("reprendre").onclick = async () => {
 $("urgence").onclick = async () => {
   if (await confirmer("ARRÊT D'URGENCE", "Toutes les positions seront fermées au marché et les entrées bloquées. Tapez ARRÊT pour confirmer.", "Fermer tout", true, "ARRÊT"))
     action("/api/urgence", {confirmer: true});
+};
+$("f-marche").onchange = sensPossibles;
+$("ouvrir").onclick = async () => {
+  const marche = $("f-marche").value, sens = $("f-sens").value;
+  if (!marche || !sens) return;
+  if (await confirmer("Ouverture forcée", `Ouvrir ${marche} (${sens === "buy" ? "achat" : "vente"}) malgré la pause ? Les limites (taille, positions, mode) et le stop chez la plateforme s'appliquent ; les analystes avertissent sans bloquer. La pause reste active.`, "Ouvrir"))
+    action("/api/ouvrir", {marche, sens, confirmer: true});
+};
+$("suggestions").onclick = async (ev) => {
+  const id = ev.target.dataset.sugg;
+  if (id && await confirmer("Valider " + id, "Appliquer cette suggestion au prochain cycle du robot ?", "Valider"))
+    action("/api/suggestion", {id, confirmer: true});
 };
 document.querySelectorAll("[data-filtre]").forEach((b) => {
   b.onclick = () => {

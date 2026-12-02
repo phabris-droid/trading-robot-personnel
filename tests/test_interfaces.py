@@ -460,3 +460,23 @@ def test_external_titles_are_neutralised_in_every_telegram_message():
         assert "https://" not in text and "http://" not in text
         assert " /reprendre" not in text and " /urgence" not in text
 
+
+
+def test_dashboard_exposes_the_rules_and_requires_confirmation(client, engine):
+    """D2 : causes avec origine, suggestions, analyses ; ouverture forcée et validation exigent
+    l'authentification ET une confirmation explicite."""
+    engine._add_cause("plancher", "binance", "*", "baisse de 21 %")
+    s = client.get("/api/state", auth=GOOD).json()
+    assert s["causes"][0]["origin"] == "plancher" and s["causes"][0]["auto"] is False
+    assert s["suggestions"] == [] and s["analyses"] == []
+    assert {m["symbole"] for m in s["marches"]} >= {"BTCUSDT", "GOLD"}
+    for path in ("/api/ouvrir", "/api/suggestion"):
+        assert client.post(path, json={"confirmer": True}).status_code == 401
+        assert client.post(path, auth=GOOD, json={}).status_code == 400
+    assert engine._requests == []
+    r = client.post("/api/ouvrir", auth=GOOD,
+                    json={"marche": "EURUSD", "sens": "sell", "confirmer": True})
+    assert "prochain cycle" in r.json()["message"]
+    assert engine._requests == [{"type": "ouvrir", "symbol": "EURUSD", "side": "sell"}]
+    r = client.post("/api/suggestion", auth=GOOD, json={"id": "S9", "confirmer": True})
+    assert "introuvable" in r.json()["message"]
