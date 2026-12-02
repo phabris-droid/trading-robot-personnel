@@ -63,8 +63,8 @@ def build_facts(engine, title: str, platform: str, markets: list[str], cause: st
             lines.append(f"Capital {platform} : {value:.2f}")
     try:
         lines.append(f"Baisse depuis le plus haut : {engine.breakers.drawdown_pct(platform):.1f} %")
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001 - jamais bloquant pour l alerte
+        lines.append(f"Baisse depuis le plus haut : indisponible ({type(exc).__name__})")
     for symbol in markets[:3]:
         if broker is None:
             break

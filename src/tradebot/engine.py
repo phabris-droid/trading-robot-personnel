@@ -700,8 +700,9 @@ class Engine:
                     out.append({"origin": rules.PERTE_JOUR, "cible": name,
                                 "reason": f"perte du jour >= {self.settings.risk.daily_loss_pct:g} %",
                                 "auto": True, "until": utc_midnight(now) + 86_400})
-            except Exception:  # noqa: BLE001 - affichage seulement
-                continue
+            except Exception as exc:  # noqa: BLE001 - affichage seulement
+                self.alert("error", f"{name} : perte du jour illisible ({type(exc).__name__})",
+                           key=f"causes:{name}")
         return out
 
     def _add_cause(self, origin: str, platform: str, market: str, reason: str,
@@ -977,7 +978,9 @@ class Engine:
                     continue
                 try:
                     bid, ask = broker.quote(row["market"])
-                except Exception:  # noqa: BLE001 - cotation indisponible : prochain cycle
+                except Exception as exc:  # noqa: BLE001 - nouvel essai au prochain cycle
+                    self.alert("error", f"{row['market']} : hausse non mesurée "
+                                        f"({type(exc).__name__})", key=f"hausse:{row['id']}")
                     continue
                 price = bid if row["side"] == "buy" else ask
                 gain = rules.gain_pct(row["side"], float(row["entry"]), price)
