@@ -19,7 +19,7 @@
   déclaré non exécuté qu'après 2 recherches infructueuses consécutives.
 
 À VÉRIFIER LE JOUR 1 DE LA DÉMO (noms de champs isolés ci-dessous, CDC §9) :
-  1. Champs du solde (balance / profitLoss) et du compte préféré dans /api/v1/accounts.
+  1. Champs du solde (vérifié le 3 déc. : balance contient déjà profitLoss) et du compte préféré dans /api/v1/accounts.
   2. Levier : instrument.marginFactor (+ marginFactorUnit) dans /api/v1/markets/{epic}.
   3. Taille minimale : dealingRules.minDealSize.value ; pas : dealingRules.minSizeIncrement.
   4. Distance minimale du stop : dealingRules.minStopOrProfitDistance (unité PERCENTAGE/POINTS).
@@ -386,23 +386,25 @@ class CapitalCFD(Broker):
     # --- compte -----------------------------------------------------------------------------
 
     def equity(self) -> float:
-        """Capital = solde + résultat latent du compte préféré (devise du compte, voir A10)."""
+        """Capital du compte préféré, résultat latent compris (devise du compte, voir A10).
+
+        Mesuré sur l'API démo (3 déc., position GOLD ouverte) : balance 1005.01 = deposit
+        999.99 + profitLoss 5.02. Le latent est DÉJÀ dans balance : ne jamais l'ajouter."""
         accounts = self._request("GET", EP_ACCOUNTS).get("accounts", [])
         acc = next((a for a in accounts if a.get("preferred")), accounts[0] if accounts else None)
         if acc is None:
             raise ApiError("aucun compte Capital.com")
         bal = acc.get("balance") if isinstance(acc.get("balance"), dict) else {}
-        balance, pnl = _num(bal.get("balance")), _num(bal.get("profitLoss"))
+        balance = _num(bal.get("balance"))
         if balance is None:
             # R09 : solde absent ou illisible = lecture illisible, JAMAIS 0 (sinon deux lectures
             # identiques « confirmeraient » une chute de 97 % et déclencheraient l'arrêt de
             # sécurité, avec fermeture de toutes les positions)
             raise ApiError("solde Capital.com illisible")
-        total = balance + (pnl or 0.0)
         self.account_currency = acc.get("currency", self.account_currency)
         # P2 du CDC : compte dans une autre devise -> capital converti en USD au cours du
         # moment (risque, tailles et disjoncteurs restent en USD comme les prix)
-        return total * self.usd_rate(self.account_currency)
+        return balance * self.usd_rate(self.account_currency)
 
     def usd_rate(self, currency: str) -> float:
         """Valeur en USD d'une unité de `currency`, lue sur Capital.com (marché XXXUSD, ou

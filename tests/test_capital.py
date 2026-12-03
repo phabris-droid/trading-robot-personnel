@@ -80,7 +80,7 @@ def test_session_tokens_are_sent_and_secrets_never_shown(mock, cap):
     route = mock.get(host=HOST, path="/api/v1/accounts").respond(json={"accounts": [
         {"preferred": True, "currency": "USD",
          "balance": {"balance": 100.0, "profitLoss": -2.5}}]})
-    assert cap.equity() == pytest.approx(97.5)
+    assert cap.equity() == pytest.approx(100.0)
     login = mock.routes[0].calls.last.request
     assert login.headers["X-CAP-API-KEY"] == "cle-api"
     assert json.loads(login.content)["password"] == PASSWORD
@@ -554,6 +554,17 @@ def test_audit11_two_absences_in_the_same_cycle_never_close_a_position(mock, cap
     with pytest.raises(BrokerUnavailable):
         cap.close_position("D1")                    # même cycle : pas de 2e absence
     assert cap.positions() != []
+
+
+@pytest.mark.parametrize("balance, expected", [
+    ({"balance": 1005.01, "deposit": 999.99, "profitLoss": 5.02, "available": 998.65}, 1005.01),
+    ({"balance": 994.99, "deposit": 999.99, "profitLoss": -5.0, "available": 988.0}, 994.99)])
+def test_unrealised_result_is_never_counted_twice(mock, cap, balance, expected):
+    """Démo du 3 déc. (réponse réelle, GOLD ouvert) : balance contient déjà profitLoss ; le
+    robot l'ajoutait encore (1010.03 au lieu de 1005.01 : tailles et disjoncteurs faussés)."""
+    mock.get(host=HOST, path="/api/v1/accounts").respond(json={"accounts": [
+        {"preferred": True, "currency": "USD", "balance": balance}]})
+    assert cap.equity() == pytest.approx(expected)
 
 
 def test_p2_equity_of_a_eur_account_is_converted_to_usd(mock, cap):
