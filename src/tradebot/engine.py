@@ -478,8 +478,13 @@ class Engine:
             try:
                 bid, ask = broker.quote(row["market"])
                 exit_price = bid if row["side"] == "buy" else ask
+                basis = "cotation actuelle"
             except Exception:  # noqa: BLE001
                 exit_price = row["entry"]
+                basis = "prix d'entrée, cotation indisponible"
+            # démo du 5 déc. : un P&L estimé ne doit jamais passer pour le vrai résultat
+            self.alert("warning", f"{row['market']} : prix de sortie réel inconnu, P&L "
+                                  f"ESTIMÉ ({basis}) — à vérifier chez {row['platform']}")
         sign = 1 if row["side"] == "buy" else -1
         fees = (row["entry"] + exit_price) * row["qty"] * self._fee_rate(row["platform"])
         pnl = sign * (exit_price - row["entry"]) * row["qty"] - fees

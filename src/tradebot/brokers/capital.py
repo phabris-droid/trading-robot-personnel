@@ -67,6 +67,7 @@ EP_PRICES = "/api/v1/prices/{epic}"
 EP_POSITIONS = "/api/v1/positions"
 EP_POSITION = "/api/v1/positions/{deal_id}"
 EP_CONFIRM = "/api/v1/confirms/{deal_reference}"
+EP_ACTIVITY = "/api/v1/history/activity"
 H_API_KEY = "X-CAP-API-KEY"
 H_CST = "CST"
 H_SECURITY_HEADER = "X-SECURITY-TOKEN"
@@ -83,6 +84,10 @@ ABSENCES_TO_CLOSE = 2          # CDC §6 : fermée seulement après 2 absences c
 CONFIRM_TRIES_BEFORE_SEARCH = 3  # confirmation illisible 3 fois -> recherche dans /positions
 ABSENCE_MIN_GAP_S = 5         # T11 : 2 absences séparées d'au moins 5 s (2 cycles)
 CLOSE_MARGIN_S = 120          # ADV11 : bougie close seulement 2 min après son heure de fin
+# mesuré sur l'API démo (5 déc.) : 24 h au plus par requête d'activité (sinon
+# error.invalid.daterange) ; recherche du prix de sortie sur 7 jours au plus
+ACTIVITY_WINDOW_S = 24 * HOUR_S
+ACTIVITY_MAX_WINDOWS = 7
 UNCERTAIN_MATCH_WINDOW_S = 120  # une position ouverte jusqu'à 2 min avant l'envoi peut être la nôtre
 
 
@@ -703,9 +708,46 @@ class CapitalCFD(Broker):
             client_id=row["client_id"], status="open")
 
     def exit_price(self, position_id: str) -> float | None:
-        """A6 : prix de sortie réellement exécuté, None si inconnu."""
+        """A6 : prix de sortie réellement exécuté, None si inconnu.
+
+        Fermée par Capital.com (stop ou objectif déclenché, robot arrêté) : aucune
+        confirmation reçue -> niveau lu dans l'historique d'activité (démo du 5 déc. : stop
+        GOLD exécuté à 3655.09, que le robot avait enregistré au prix d'entrée, P&L 0)."""
         pos = self._positions.get(position_id)
-        return pos.exit_price if pos and pos.exit_price > 0 else None
+        if pos is None:
+            return None
+        if pos.exit_price <= 0:
+            level = self._exit_from_activity(pos)
+            if level:
+                pos.exit_price = level
+        return pos.exit_price if pos.exit_price > 0 else None
+
+    def _exit_from_activity(self, pos: CapitalPosition) -> float | None:
+        """Niveau de la dernière opération de sens opposé sur cette position (dealId),
+        recherchée par tranches de 24 h en remontant ; None si introuvable."""
+        closing = "SELL" if pos.side == "buy" else "BUY"
+        fmt = "%Y-%m-%dT%H:%M:%S"
+        to = int(self.server_now())
+        for _ in range(ACTIVITY_MAX_WINDOWS):
+            start = to - ACTIVITY_WINDOW_S
+            body = self._request("GET", EP_ACTIVITY, params={
+                "from": datetime.fromtimestamp(start, UTC).strftime(fmt),
+                "to": datetime.fromtimestamp(to, UTC).strftime(fmt),
+                "dealId": pos.id, "detailed": "true"})
+            found = []
+            for act in (body.get("activities") if isinstance(body, dict) else None) or []:
+                details = act.get("details") if isinstance(act, dict) else None
+                if (not isinstance(details, dict) or act.get("dealId") != pos.id
+                        or act.get("type") != "POSITION" or act.get("status") != ACCEPTED
+                        or str(details.get("direction", "")).upper() != closing):
+                    continue
+                level = _num(details.get("level"))
+                if level and level > 0:
+                    found.append((str(act.get("dateUTC", "")), level))
+            if found:
+                return max(found)[1]
+            to = start
+        return None
 
     def position(self, position_id: str) -> dict | None:
         pos = self._positions.get(position_id)

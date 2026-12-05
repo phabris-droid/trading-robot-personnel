@@ -396,6 +396,41 @@ def test_real_exit_level_comes_from_the_close_confirmation(mock, cap):
     assert cap.exit_price("D1") == pytest.approx(1.0855)
 
 
+def _activity(deal_id="D1", direction="SELL", level=1.0655, date="2023-11-14T20:00:00"):
+    return {"dateUTC": date, "epic": "EURUSD", "dealId": deal_id, "source": "SL",
+            "type": "POSITION", "status": "ACCEPTED",
+            "details": {"direction": direction, "level": level, "size": 500}}
+
+
+def test_exit_of_a_position_closed_by_its_stop_is_read_in_the_activity_history(mock, cap):
+    """Démo du 5 déc. : stop GOLD déclenché chez Capital.com robot arrêté ; sortie
+    enregistrée au prix d'entrée (P&L 0 au lieu de -9.67). Le vrai niveau est dans
+    /history/activity (24 h au plus par requête), l'ouverture (même sens) est ignorée."""
+    _open(mock, cap)
+    route = mock.get(host=HOST, path="/api/v1/history/activity").mock(side_effect=[
+        httpx.Response(200, json={"activities": []}),
+        httpx.Response(200, json={"activities": [
+            _activity(direction="BUY", level=1.0801, date="2023-11-13T10:00:00"),
+            _activity(deal_id="D2", level=1.2),
+            _activity(level=1.0655)]})])
+    mock.get(host=HOST, path="/api/v1/positions").respond(json={"positions": []})
+    cap.ensure_stop("D1")
+    cap._clock = lambda: NOW + 10
+    assert cap.ensure_stop("D1") == "closed_by_platform"
+    assert cap.exit_price("D1") == pytest.approx(1.0655)
+    first, second = (c.request.url.params for c in route.calls)
+    assert first["dealId"] == "D1"
+    assert first["from"] == second["to"]           # tranches de 24 h qui se suivent
+    assert cap.exit_price("D1") == pytest.approx(1.0655) and route.call_count == 2
+
+
+def test_exit_unknown_after_seven_days_of_history_is_none(mock, cap):
+    _open(mock, cap)
+    route = mock.get(host=HOST, path="/api/v1/history/activity").respond(
+        json={"activities": [_activity(direction="BUY")]})
+    assert cap.exit_price("D1") is None and route.call_count == 7
+
+
 # --- tests adverses : réponses Capital.com illisibles (C3 ; testeur n° 7 à 10) ------------------
 
 def test_adv07_unreadable_confirmation_after_accepted_order_is_uncertain(mock, cap, tmp_path):

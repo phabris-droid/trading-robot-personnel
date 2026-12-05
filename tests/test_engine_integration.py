@@ -610,6 +610,22 @@ def test_closed_trade_uses_the_real_exit_price_when_known(tmp_path):
     assert trade["pnl"] == pytest.approx(3.0 * row["qty"] - fees)
 
 
+def test_estimated_exit_price_is_flagged_by_an_alert(tmp_path):
+    """Démo du 5 déc. : sortie inconnue et marché fermé -> P&L calculé au prix d'entrée ;
+    une alerte dit désormais que ce résultat est estimé."""
+    broker, eng, journal, _ = _with_positions(tmp_path, n=1)
+    alerts = []
+    eng.alert = lambda level, msg: alerts.append((level, msg))
+    row = journal.open_positions()[0]
+    broker.exit_price = lambda pid: None
+
+    def closed(symbol):
+        raise RuntimeError("marché fermé")
+    broker.quote = closed
+    eng._record_close(row, broker, "stop/objectif plateforme")
+    assert any(lv == "warning" and "ESTIMÉ" in m for lv, m in alerts)
+
+
 def test_equity_is_journaled_at_most_every_n_minutes(tmp_path):
     """A7 : un point de capital toutes les equity_save_minutes, pas à chaque cycle."""
     now = {"t": T_EQ}
