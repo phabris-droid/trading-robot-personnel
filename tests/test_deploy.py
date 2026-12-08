@@ -122,6 +122,11 @@ def test_deploy_key_is_limited_to_a_forced_command_accepting_only_a_digest():
     harden = _read("harden_vps.sh")
     assert 'restrict,command="/usr/local/sbin/tradebot-deploy"' in harden
     assert "--shell /usr/sbin/nologin" in harden and "visudo -cf" in harden
+    # régression du 8 déc. 2026 : avec nologin comme shell, sshd ne pouvait pas lancer la
+    # commande forcée ; le shell du compte est la commande forcée elle-même (posé APRÈS
+    # l'écriture du script, à chaque passage)
+    shell_set = harden.index('usermod -s /usr/local/sbin/tradebot-deploy "$DEPLOY_USER"')
+    assert shell_set > harden.index("cat > /usr/local/sbin/tradebot-deploy <<'EOF'")
     assert "NOPASSWD: /usr/local/sbin/tradebot-deploy-run" in harden
     # seule l'image de CE dépôt (audit sécurité n° 5 du 18 novembre)
     assert r"^ghcr\.io/phabris-droid/trading-robot-personnel@sha256:[0-9a-f]{64}$" in harden
