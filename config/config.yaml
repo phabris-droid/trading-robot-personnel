@@ -1,0 +1,241 @@
+# Configuration unique du robot. Tout paramètre inconnu ou hors bornes bloque le démarrage.
+mode: demo                 # demo | live (live exige CONFIRM_LIVE_TRADING=OUI)
+timeframe: 1h
+cycle_seconds: 60
+
+platforms:
+  binance:
+    enabled: true
+    trading_url_demo: https://demo-api.binance.com
+    trading_url_live: https://api.binance.com
+    market_data_url: https://api.binance.com     # les prix pour décider viennent du vrai marché
+    stop_limit_offset_pct: 0.5
+  capital:
+    enabled: true
+    url_demo: https://demo-api-capital.backend-capital.com
+    url_live: https://api-capital.backend-capital.com
+    keepalive_minutes: 5
+
+markets:
+  - { platform: binance, symbol: BTCUSDT, strategy: breakout,       sides: [buy] }
+  - { platform: binance, symbol: ETHUSDT, strategy: trend_ema,      sides: [buy] }
+  - { platform: binance, symbol: SOLUSDT, strategy: mean_reversion, sides: [buy] }
+  - { platform: capital, symbol: EURUSD,  strategy: mean_reversion, sides: [buy, sell] }
+  - { platform: capital, symbol: GBPUSD,  strategy: trend_ema,      sides: [buy, sell] }
+  - { platform: capital, symbol: GOLD,    strategy: breakout,       sides: [buy, sell] }
+
+strategies:
+  trend_ema:
+    ema_fast: 20
+    ema_slow: 50
+    ema_filter: 200
+    adx_min: 20
+    stop_atr: 2.0
+    target_atr: 3.0
+  mean_reversion:
+    rsi_period: 14
+    rsi_entry: 30
+    rsi_exit: 55
+    bb_period: 20
+    bb_std: 2.0
+    adx_max: 25
+    stop_atr: 1.5
+  breakout:
+    lookback: 20
+    atr_ratio_min: 0.8
+    atr_mean_period: 50
+    stop_atr: 2.0
+    target_atr: 4.0
+    exit_lookback: 10
+  atr_period: 14
+
+risk:
+  risk_per_trade_pct: 1.0          # bornes 0,01 – 5
+  max_position_pct: 25
+  small_account_max_risk_pct: 3.0
+  max_spread_to_stop: 0.25
+  daily_loss_pct: 3.0
+  max_drawdown_pct: 10.0           # bornes 1 – 50 ; 15 → 10 % (propriétaire, 23 nov.)
+  max_open_positions: 4
+  max_forex_positions: 2
+  max_trades_per_day: 10
+  equity_drop_confirm_pct: 10.0    # chute à confirmer au cycle suivant
+  trailing_stop:                   # P2 du CDC : stop suiveur après 1 R de gain
+    enabled: true
+    activate_r: 1.0                # à +1 R, le stop remonte au prix d'entrée…
+    trail_r: 1.0                   # …puis suit le meilleur prix à 1 R (jamais en arrière)
+    strategies: [trend_ema, breakout]   # cassure et tendance seulement (CDC §11)
+  # Règles automatiques (décision D2, 30 nov.) : elles mettent seulement les ENTRÉES en pause,
+  # ne ferment ni ne vendent jamais rien et ne déclenchent jamais l'arrêt d'urgence.
+  # Règle 1 : baisse >= max_drawdown_pct (10 %) depuis le plus haut de la plateforme -> pause
+  # des marchés de la plateforme, levée marché par marché quand sa baisse s'est arrêtée.
+  rules:
+    floor_pct: 20.0                # plancher : pause sans reprise automatique (▶ Reprendre)
+    recovery_lookback_candles: 6   # « baisse arrêtée » : aucun nouveau plus bas sur 6 bougies 1 h…
+    recovery_ma_period: 20         # …clôture au-dessus de la moyenne des 20 dernières clôtures…
+    recovery_slope_candles: 3      # …et cette moyenne ne descend plus (pente sur 3 bougies >= 0)
+    down_days: 3                   # règle 2 : 3 clôtures journalières en baisse d'affilée
+    down_days_scope: les_deux      # actif | compte | les_deux
+    down_days_pause_hours: 24      # pause d'une journée, puis test « baisse arrêtée »
+    timezone: Africa/Abidjan       # jour = 00:00–24:00 heure d'Abidjan (= UTC)
+    gain_pct: 10.0                 # règle 3 : +10 % -> suggestions à valider (rien d'automatique)
+    gain_scope: position           # position | solde | les_deux
+    alert_min_interval_minutes: 60 # au plus une alerte du même type par heure et par cible
+
+analysts:
+  news_watch:
+    event_window_min: 30
+    high_impact_news_hours: 2
+    shock_candle_atr: 3.0
+    feed_max_bytes: 2097152        # CDC §8 : 2 Mo maximum
+    feed_timeout_s: 20             # CDC §8 : 20 s maximum
+    feeds:
+      - https://www.coindesk.com/arc/outboundfeeds/rss/
+      - https://cointelegraph.com/rss
+      - https://www.federalreserve.gov/feeds/press_all.xml
+      - https://www.ecb.europa.eu/rss/press.html
+      - https://www.fxstreet.com/rss/news
+    calendar_url: https://nfs.faireconomy.media/ff_calendar_thisweek.json   # A9 (non officiel)
+    refresh_minutes: 15            # flux et calendrier relus au plus toutes les 15 min
+    announcement_impacts: [High]   # annonces « majeures » du calendrier
+    crypto_announcement_currencies: [USD]   # A9 : annonces qui bloquent cryptos et or
+    high_impact_keywords:          # titre contenant l'un de ces mots = actualité à fort impact
+      - hack
+      - exploit
+      - bankrupt
+      - insolvency
+      - delist
+      - halt
+      - emergency
+      - rate decision
+      - rate hike
+      - rate cut
+      - intervention
+      - sanctions
+      - war
+      - default
+      - SEC charges
+      - ETF rejected
+      - crash
+  financial:
+    resistance_atr: 0.5
+    volatility_percentile_max: 97
+    min_reward_risk: 1.2
+    min_reward_risk_mean_reversion: 1.0
+    trend_timeframe_hours: 4       # A6 : tendance de fond en 4 h (bougies 1 h agrégées)
+    trend_ema: 50
+    resistance_lookback: 50        # résistance / support = extrême des 50 dernières bougies
+  risk:
+    max_open_risk_pct: 5.0
+    max_correlated_positions: 2
+    loss_streak_market: 3
+    loss_streak_market_pause_h: 24
+    loss_streak_total: 5
+    loss_streak_total_pause_h: 12
+    min_equity: 50                 # CDC §5 (analyste des risques). Recoupe en partie le
+                                   # drawdown 10 % des disjoncteurs : garde séparée, conservée
+    max_equity_drop_24h_pct: 5.0
+    forex_weekend_start_utc: "fri 20:00"   # forex fermé du vendredi 20 h…
+    forex_weekend_end_utc: "sun 22:15"     # …au dimanche 22 h 15 UTC (or compris, A4)
+    correlation_groups:            # A5 : au plus 2 positions ouvertes par groupe
+      crypto: [BTCUSDT, ETHUSDT, SOLUSDT]
+      dollar: [EURUSD, GBPUSD, GOLD]  # choix A5 ; recoupe volontairement la limite « 2 positions
+                                      # forex » des disjoncteurs (risk) : double garde, même seuil
+  geopolitics:                     # veille géopolitique (demande du propriétaire, 2026-11-10)
+    enabled: true
+    official_feeds:                # communiqués officiels : comptent double
+      - https://www.whitehouse.gov/news/feed/
+      - https://www.whitehouse.gov/presidential-actions/feed/
+      - https://www.war.gov/DesktopModules/ArticleCS/RSS.ashx?ContentType=1&Site=945&max=10
+    media_feeds:                   # grandes chaînes (CNN n'a pas de flux HTTPS)
+      - https://tass.com/rss/v2.xml        # Kremlin via l'agence TASS (en.kremlin.ru refuse HTTPS) :
+                                           # média d'État, compté comme un média (pas double)
+      - https://feeds.nbcnews.com/nbcnews/public/world
+      - https://www.cnbc.com/id/100727362/device/rss/rss.html
+      - https://www.cbsnews.com/latest/rss/world
+      - https://abcnews.go.com/abcnews/internationalheadlines
+      - https://moxie.foxnews.com/google-publisher/world.xml
+      - https://feeds.bbci.co.uk/news/world/rss.xml
+      - https://www.aljazeera.com/xml/rss/all.xml
+      - https://www.france24.com/en/rss
+    keywords:                      # titres en anglais ; « sanction » couvre « sanctions »
+      - tariff
+      - sanction
+      - embargo
+      - blockade
+      - invasion
+      - invade
+      - declares war
+      - declaration of war
+      - martial law
+      - coup
+      - airstrike
+      - air strike
+      - military strike
+      - nuclear strike
+      - nuclear test
+      - mobiliz
+      - capital controls
+      - executive order
+      - droits de douane           # titres en français (France 24, AFP…)
+      - blocus
+      - loi martiale
+      - "coup d'état"
+      - frappe militaire
+      - frappes
+      - mobilisation
+      - déclare la guerre
+      - décret présidentiel
+    confirm_sources: 3             # repris par 3 sources distinctes (officielle = 2)…
+    confirm_window_minutes: 60     # …en 1 h : sinon, simple nouvelle de fond
+    block_hours: 4                 # décision du 2026-11-10 : entrées bloquées 4 h
+  ai:
+    enabled: true
+    model: claude-haiku-5-5
+    min_reject_confidence: 0.70    # bornes 0,5 – 1 : l'IA ne fait que bloquer
+    max_calls_decisions_per_day: 50
+    max_calls_news_per_day: 24
+    timeout_s: 20                  # sans réponse : les règles décident
+
+engine:
+  reconcile_every_cycles: 10       # CDC §6 : réconciliation tous les 10 cycles
+  uncertain_order_pause_minutes: 30
+  emergency_alert_every: 5         # alerte toutes les 5 tentatives d'arrêt d'urgence
+  platform_reconnect_minutes: 5
+  watchdog_minutes: 5              # alerte si aucun cycle depuis 5 min
+  equity_save_minutes: 5           # A7 : capital journalisé toutes les 5 min (/pret : coupures)
+  signal_max_age_minutes: 15       # M6 : signal périmé (robot en retard) -> pas d'entrée
+
+costs:                             # frais et spread : taille de position, backtest, P&L estimé
+  # stop_slippage_pct (A5) : glissement prudent d'un stop, backtest seulement (à confirmer J1)
+  binance: {fee_pct: 0.1, spread_pct: 0.01, financing_daily_pct: 0.0, stop_slippage_pct: 0.05}
+  capital: {fee_pct: 0.0, spread_pct: 0.01, financing_daily_pct: 0.02, stop_slippage_pct: 0.02}
+
+validation:                        # scripts/validate_markets.py (CDC §3)
+  months: 12
+  min_profit_factor: 1.1
+  min_trades: 20
+  warmup_candles: 300
+  start_equity: 100                # conditions réelles : 100 $ par plateforme (CDC §1)
+  capital_min_qty:                 # taille minimale Capital.com (CDC §2), lue sur l'API démo le 18 nov.
+    EURUSD: 100
+    GBPUSD: 100
+    GOLD: 0.01                     # en onces
+  capital_leverage:                # levier particulier (CDC §2 : 30 en forex ; or : 20)
+    EURUSD: 30
+    GBPUSD: 30
+    GOLD: 20
+
+reports:
+  morning_utc: "07:00"             # format HH:MM, UTC
+  audit_day: sun
+  audit_utc: "18:00"
+
+dashboard:
+  port: 8080
+  refresh_seconds: 5               # validé par le propriétaire (30 nov.)
+
+storage:
+  demo_db: data/tradebot_demo.db
+  live_db: data/tradebot_live.db
+  audits_dir: data/audits
