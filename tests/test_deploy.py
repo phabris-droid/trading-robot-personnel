@@ -147,6 +147,29 @@ def test_caddy_forces_https_and_hides_health():
     assert "reverse_proxy 127.0.0.1:8080" in caddy
 
 
+def test_shared_server_mode_leaves_ssh_firewall_clock_and_reboots_untouched():
+    """Décision du 8 déc. 2026 : le VPS héberge d'autres sites administrés en root. Avec
+    --serveur-partage, « AllowUsers trader deploy » couperait leur accès : SSH, pare-feu,
+    fuseau horaire et redémarrage automatique ne sont pas touchés ; le reste s'applique."""
+    harden = _read("harden_vps.sh")
+    assert "--serveur-partage) SHARED=1" in harden
+    blocks = re.findall(r'if \[ "\$SHARED" -eq 1 \]; then\n(.*?)\n(?:else|elif)', harden, re.S)
+    assert len(blocks) == 3
+    for block in blocks:   # chaque branche « serveur partagé » ne fait qu'écrire un message
+        assert all(line.strip().startswith(("log ", "#")) for line in block.splitlines())
+    shared_ssh, normal_ssh = harden.split('elif rm -f "$SSHD_DROPIN_OLD"')
+    # la config SSH (AllowUsers trader deploy) n'est écrite que hors serveur partagé
+    assert "systemctl reload ssh" not in shared_ssh.split('if [ "$SHARED" -eq 1 ]')[-1]
+    assert """printf '%s\\n' "$desired" > "$SSHD_DROPIN.new\"""" in normal_ssh
+    shared_else = harden.split("serveur partagé : ni redémarrage")[1].split("\nfi\n")[0]
+    assert "timedatectl set-timezone UTC" in shared_else and "Automatic-Reboot" in shared_else
+    # appliqués dans tous les cas (hors de tout bloc conditionnel : en début de ligne)
+    for always in ("systemctl enable --now fail2ban", "systemctl enable --now chrony",
+                   "systemctl enable --now tradebot-backup.timer",
+                   "systemctl enable --now unattended-upgrades"):
+        assert re.search(rf"^{re.escape(always)}", harden, re.M), always
+
+
 def test_ssh_is_limited_to_the_robot_accounts():
     """Audit sécurité n° 14 : aucun autre compte (ex. « ubuntu ») ne peut se connecter."""
     assert "AllowUsers trader deploy" in _read("harden_vps.sh")

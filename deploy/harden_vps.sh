@@ -3,7 +3,13 @@
 #
 #   sudo bash harden_vps.sh --ssh-key /chemin/cle.pub [--https] [--deploy-key deploy.pub]
 #                           [--backup-key cle-gpg.asc] [--backup-remote distant:dossier]
+#                           [--serveur-partage]
 #   sudo bash harden_vps.sh --confirm-ssh        # dans les 10 min, depuis une NOUVELLE session
+#
+# --serveur-partage (décision du propriétaire, 8 déc. 2026) : le VPS héberge d'autres sites
+# administrés en root (nginx). On NE TOUCHE PAS à SSH, au pare-feu existant, au fuseau
+# horaire ni aux redémarrages automatiques ; le reste (trader, deploy, fail2ban, horloge,
+# sauvegardes) est appliqué.
 #
 # - utilisateur « trader » (groupe docker), connexion SSH par clé uniquement, root et mot de
 #   passe désactivés ; la nouvelle configuration SSH est ANNULÉE automatiquement au bout de
@@ -23,6 +29,7 @@ DEPLOY_KEY=""
 DEPLOY_USER="deploy"
 HTTPS=0
 CONFIRM=0
+SHARED=0
 APP_USER="trader"
 # sshd garde la PREMIÈRE valeur lue et lit sshd_config.d/*.conf par ordre alphabétique :
 # « 00- » passe avant « 50-cloud-init.conf » (qui active souvent PasswordAuthentication)
@@ -48,7 +55,8 @@ while [ $# -gt 0 ]; do
     --backup-remote) BACKUP_REMOTE="${2:-}"; shift 2 ;;
     --https) HTTPS=1; shift ;;
     --confirm-ssh) CONFIRM=1; shift ;;
-    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+    --serveur-partage) SHARED=1; shift ;;
+    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
     *) die "option inconnue : $1" ;;
   esac
 done
@@ -166,8 +174,10 @@ MaxAuthTries 3
 AllowUsers trader deploy
 EOF
 )"
-rm -f "$SSHD_DROPIN_OLD"
-if [ "$(cat "$SSHD_DROPIN" 2>/dev/null || true)" != "$desired" ]; then
+if [ "$SHARED" -eq 1 ]; then
+  log "serveur partagé : configuration SSH laissée telle quelle"
+elif rm -f "$SSHD_DROPIN_OLD" && \
+     [ "$(cat "$SSHD_DROPIN" 2>/dev/null || true)" != "$desired" ]; then
   printf '%s\n' "$desired" > "$SSHD_DROPIN.new"
   mv "$SSHD_DROPIN.new" "$SSHD_DROPIN"
   if ! sshd -t; then
@@ -185,15 +195,19 @@ else
 fi
 
 # --- pare-feu ------------------------------------------------------------------------------------------
-ufw default deny incoming >/dev/null
-ufw default allow outgoing >/dev/null
-ufw allow OpenSSH >/dev/null
-if [ "$HTTPS" -eq 1 ]; then
-  ufw allow 80/tcp >/dev/null
-  ufw allow 443/tcp >/dev/null
+if [ "$SHARED" -eq 1 ]; then
+  log "serveur partagé : pare-feu laissé tel quel ($(ufw status | head -1))"
+else
+  ufw default deny incoming >/dev/null
+  ufw default allow outgoing >/dev/null
+  ufw allow OpenSSH >/dev/null
+  if [ "$HTTPS" -eq 1 ]; then
+    ufw allow 80/tcp >/dev/null
+    ufw allow 443/tcp >/dev/null
+  fi
+  ufw --force enable >/dev/null
+  log "pare-feu actif (SSH$([ "$HTTPS" -eq 1 ] && echo ', 80, 443'))"
 fi
-ufw --force enable >/dev/null
-log "pare-feu actif (SSH$([ "$HTTPS" -eq 1 ] && echo ', 80, 443'))"
 
 # --- fail2ban --------------------------------------------------------------------------------------------
 cat > /etc/fail2ban/jail.d/tradebot.local <<'EOF'
@@ -206,13 +220,19 @@ systemctl enable --now fail2ban >/dev/null
 systemctl reload fail2ban >/dev/null 2>&1 || systemctl restart fail2ban
 
 # --- mises à jour automatiques, redémarrage à 4 h UTC ---------------------------------------------------
-cat > /etc/apt/apt.conf.d/52tradebot-upgrades <<'EOF'
+if [ "$SHARED" -eq 1 ]; then
+  # les autres sites ne doivent pas être coupés la nuit, ni changer de fuseau horaire
+  # (le robot compte en UTC dans son conteneur, quel que soit le fuseau du serveur)
+  log "serveur partagé : ni redémarrage automatique ni changement de fuseau horaire"
+else
+  cat > /etc/apt/apt.conf.d/52tradebot-upgrades <<'EOF'
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
 Unattended-Upgrade::Automatic-Reboot "true";
 Unattended-Upgrade::Automatic-Reboot-Time "04:00";
 EOF
-timedatectl set-timezone UTC
+  timedatectl set-timezone UTC
+fi
 systemctl enable --now unattended-upgrades >/dev/null
 
 # --- horloge ----------------------------------------------------------------------------------------------
