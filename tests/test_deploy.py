@@ -199,6 +199,21 @@ def test_shared_server_mode_leaves_ssh_firewall_clock_and_reboots_untouched():
         assert re.search(rf"^{re.escape(always)}", harden, re.M), always
 
 
+def test_nginx_on_the_shared_server_matches_the_caddy_guarantees():
+    """Décision du 8 déc. 2026 : sur le VPS partagé, nginx (déjà en place) remplace Caddy.
+    Mêmes garanties que deploy/Caddyfile (S13) : HTTPS imposé, /health jamais exposé,
+    tableau de bord jamais servi en HTTP, adresse du client REMPLACÉE (le robot lit la
+    dernière adresse de X-Forwarded-For pour l'anti-force-brute)."""
+    conf = _read("nginx-mon-tradebot.conf")
+    http, https = conf.split("listen 443")
+    assert "return 301 https://$host$request_uri;" in http and "proxy_pass" not in http
+    assert 'Strict-Transport-Security "max-age=31536000" always' in https
+    assert re.search(r"location = /health \{\s*return 404;", https)
+    assert "proxy_pass http://127.0.0.1:8080;" in https
+    assert "proxy_set_header X-Forwarded-For $remote_addr;" in https
+    assert "$proxy_add_x_forwarded_for" not in conf and "server_tokens off;" in https
+
+
 def test_ssh_is_limited_to_the_robot_accounts():
     """Audit sécurité n° 14 : aucun autre compte (ex. « ubuntu ») ne peut se connecter."""
     assert "AllowUsers trader deploy" in _read("harden_vps.sh")
