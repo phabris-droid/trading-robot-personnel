@@ -122,12 +122,32 @@ def test_deploy_key_is_limited_to_a_forced_command_accepting_only_a_digest():
     harden = _read("harden_vps.sh")
     assert 'restrict,command="/usr/local/sbin/tradebot-deploy"' in harden
     assert "--shell /usr/sbin/nologin" in harden and "visudo -cf" in harden
+    # régression du 8 déc. 2026 : avec nologin comme shell, sshd ne pouvait pas lancer la
+    # commande forcée ; le shell du compte est la commande forcée elle-même (posé APRÈS
+    # l'écriture du script, à chaque passage)
+    shell_set = harden.index('usermod -s /usr/local/sbin/tradebot-deploy "$DEPLOY_USER"')
+    assert shell_set > harden.index("cat > /usr/local/sbin/tradebot-deploy <<'EOF'")
     assert "NOPASSWD: /usr/local/sbin/tradebot-deploy-run" in harden
     # seule l'image de CE dépôt (audit sécurité n° 5 du 18 novembre)
     assert r"^ghcr\.io/phabris-droid/trading-robot-personnel@sha256:[0-9a-f]{64}$" in harden
     assert 'usermod -aG docker "$DEPLOY_USER"' not in harden
     cd = (ROOT / ".github" / "workflows" / "cd-prod.yml").read_text(encoding="utf-8")
     assert '"$U@$H" deploy' in cd and "scp " not in cd and "bash -s" not in cd
+
+
+def test_pasted_vps_secrets_are_normalised_and_the_host_key_still_checked():
+    """Régression du 9 déc. 2026 : « No ED25519 host key is known for *** ». Les secrets
+    collés à la main (retours Windows, espaces, ligne coupée, IP absente) sont remis en
+    forme ; la CLÉ du serveur reste vérifiée (StrictHostKeyChecking=yes + comparaison
+    d'empreinte) et une erreur explicite remplace l'arrêt muet sous bash -eo pipefail."""
+    cd = (ROOT / ".github" / "workflows" / "cd-prod.yml").read_text(encoding="utf-8")
+    assert "tr -s '[:space:]' ' '" in cd and "ssh-*|ecdsa-*)" in cd
+    assert cd.count("tr -d '[:space:]')") == 3                # VPS_HOST (2 étapes), VPS_USER
+    assert """printf '%s\\n' "$K" | tr -d '\\r' > ~/.ssh/id_deploy""" in cd
+    assert "StrictHostKeyChecking=yes" in cd and "StrictHostKeyChecking=no" not in cd
+    assert "ssh-keyscan -T 10 -t ed25519" in cd and '[ "$recue" != "$attendue" ]' in cd
+    assert cd.count("head -1 || true)") == 2
+    assert "::error::VPS_KNOWN_HOSTS illisible" in cd and "::error::VPS_SSH_KEY illisible" in cd
 
 
 def test_backups_use_the_owner_public_key_and_an_off_site_copy():

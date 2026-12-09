@@ -153,12 +153,48 @@ jobs:
       - name: Préparer SSH
         if: steps.check.outputs.ok == 'true'
         env:
+          H: ${{ secrets.VPS_HOST }}
           K: ${{ secrets.VPS_SSH_KEY }}
           KH: ${{ secrets.VPS_KNOWN_HOSTS }}
         run: |
           install -m 700 -d ~/.ssh
-          printf '%s\n' "$K" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
-          printf '%s\n' "$KH" > ~/.ssh/known_hosts && chmod 644 ~/.ssh/known_hosts
+          # secrets collés à la main (8 déc. 2026 : « No ED25519 host key is known ») :
+          # retours chariot Windows, espaces et coupures de ligne retirés ; chaque paire
+          # « type clé » est rattachée à VPS_HOST (seule la CLÉ du serveur est vérifiée)
+          H=$(printf '%s' "$H" | tr -d '\r' | tr -d '[:space:]')
+          printf '%s\n' "$K" | tr -d '\r' > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          : > ~/.ssh/known_hosts
+          read -r -a mots <<< "$(printf '%s' "$KH" | tr -d '\r' | tr -s '[:space:]' ' ')"
+          for i in "${!mots[@]}"; do
+            cle="${mots[$((i + 1))]:-}"
+            case "${mots[$i]}" in
+              ssh-*|ecdsa-*)
+                if [ -n "$cle" ]; then
+                  printf '%s %s %s\n' "$H" "${mots[$i]}" "$cle" >> ~/.ssh/known_hosts
+                fi ;;
+            esac
+          done
+          chmod 644 ~/.ssh/known_hosts
+          # empreintes publiques (aucun secret) : celle du secret et celle du serveur
+          # « || true » : sous bash -eo pipefail, un échec de lecture doit afficher l'erreur
+          # ci-dessous au lieu d'arrêter l'étape sans explication
+          attendue=$(ssh-keygen -lf ~/.ssh/known_hosts 2>/dev/null | awk '{print $2}' | head -1 || true)
+          if [ -z "$attendue" ]; then
+            echo "::error::VPS_KNOWN_HOSTS illisible : attendu « 213.x.x.x ssh-ed25519 AAAA… » (une ligne)"
+            exit 1
+          fi
+          recue=$(ssh-keyscan -T 10 -t ed25519 "$H" 2>/dev/null | ssh-keygen -lf - 2>/dev/null \
+            | awk '{print $2}' | head -1 || true)
+          echo "Empreinte attendue (VPS_KNOWN_HOSTS) : $attendue"
+          echo "Empreinte présentée par le serveur   : ${recue:-aucune réponse}"
+          if [ -n "$recue" ] && [ "$recue" != "$attendue" ]; then
+            echo "::error::Empreinte du serveur différente de VPS_KNOWN_HOSTS (attendue $attendue, reçue $recue) : connexion refusée"
+            exit 1
+          fi
+          if ! ssh-keygen -yf ~/.ssh/id_deploy >/dev/null 2>&1; then
+            echo "::error::VPS_SSH_KEY illisible : coller tout le fichier, de -----BEGIN à -----END inclus"
+            exit 1
+          fi
 
       # S5 : la clé de déploiement n'ouvre AUCUN shell : sur le VPS, une commande forcée
       # (harden_vps.sh --deploy-key) n'accepte que ces 3 variables et une image par empreinte
@@ -172,6 +208,8 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GHCR_USER: ${{ github.actor }}
         run: |
+          H=$(printf '%s' "$H" | tr -d '\r' | tr -d '[:space:]')
+          U=$(printf '%s' "$U" | tr -d '\r' | tr -d '[:space:]')
           OPTS=(-i "$HOME/.ssh/id_deploy" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes)
           # jeton GHCR sur l'entrée standard, jamais dans une ligne de commande
           printf 'TRADEBOT_IMAGE=%s\nGHCR_USER=%s\nGHCR_TOKEN=%s\n' \

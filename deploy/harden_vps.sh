@@ -150,6 +150,10 @@ case "${SSH_ORIGINAL_COMMAND:-deploy}" in
 esac
 EOF
   chmod 755 /usr/local/sbin/tradebot-deploy
+  # sshd lance la commande forcée À TRAVERS le shell du compte : avec /usr/sbin/nologin, elle
+  # ne démarrait jamais (« This account is currently not available », vu le 8 déc. 2026).
+  # Le shell du compte EST la commande forcée : aucun autre programme n'est jamais lancé.
+  usermod -s /usr/local/sbin/tradebot-deploy "$DEPLOY_USER"
   printf '%s ALL=(%s) NOPASSWD: /usr/local/sbin/tradebot-deploy-run\n' \
     "$DEPLOY_USER" "$APP_USER" > /etc/sudoers.d/tradebot-deploy.new
   chmod 440 /etc/sudoers.d/tradebot-deploy.new
