@@ -135,7 +135,10 @@ done
 [[ "$TRADEBOT_IMAGE" =~ ^ghcr\.io/phabris-droid/trading-robot-personnel@sha256:[0-9a-f]{64}$ ]] || \
   { echo "image refusée : ghcr.io/...@sha256:<empreinte> attendu" >&2; exit 1; }
 [[ "$GHCR_USER" =~ ^[A-Za-z0-9-]{1,39}$ ]] || { echo "utilisateur GHCR refusé" >&2; exit 1; }
-[[ "$GHCR_TOKEN" =~ ^[A-Za-z0-9_]{20,255}$ ]] || { echo "jeton GHCR refusé" >&2; exit 1; }
+# 9 déc. 2026 : le GITHUB_TOKEN réel était refusé (« jeton GHCR refusé ») : les jetons GitHub
+# peuvent dépasser 255 caractères et contenir « . » et « - ». Le jeton n'est jamais évalué :
+# il passe seulement à « docker login --password-stdin ».
+[[ "$GHCR_TOKEN" =~ ^[A-Za-z0-9_.-]{20,2048}$ ]] || { echo "jeton GHCR refusé" >&2; exit 1; }
 export APP_DIR=/opt/tradebot TRADEBOT_IMAGE GHCR_USER GHCR_TOKEN
 exec /usr/local/sbin/tradebot-deploy-remote
 EOF

@@ -131,6 +131,15 @@ def test_deploy_key_is_limited_to_a_forced_command_accepting_only_a_digest():
     # seule l'image de CE dépôt (audit sécurité n° 5 du 18 novembre)
     assert r"^ghcr\.io/phabris-droid/trading-robot-personnel@sha256:[0-9a-f]{64}$" in harden
     assert 'usermod -aG docker "$DEPLOY_USER"' not in harden
+    # régression du 9 déc. 2026 : le vrai GITHUB_TOKEN était refusé (format plus long, « . »
+    # et « - ») ; aucun caractère de shell n'est accepté pour autant
+    regle = re.search(r'\[\[ "\$GHCR_TOKEN" =~ \^\[([^\]]+)\]\{20,(\d+)\}\$ \]\]', harden)
+    assert regle and regle.group(1) == "A-Za-z0-9_.-" and int(regle.group(2)) >= 2048
+    # fullmatch : comme l'ERE de bash (en Python, « $ » accepterait un \n final)
+    autorise = re.compile(rf"[{regle.group(1)}]{{20,{regle.group(2)}}}")
+    assert autorise.fullmatch("ghs_" + "a" * 36) and autorise.fullmatch("ghs_" + "Ab.c-d_9" * 60)
+    for mauvais in ("ghs_" + "a" * 30 + c for c in (" ", ";", "$", "`", "'", "\n", "/")):
+        assert not autorise.fullmatch(mauvais), repr(mauvais)
     cd = (ROOT / ".github" / "workflows" / "cd-prod.yml").read_text(encoding="utf-8")
     assert '"$U@$H" deploy' in cd and "scp " not in cd and "bash -s" not in cd
 
