@@ -135,6 +135,21 @@ def test_deploy_key_is_limited_to_a_forced_command_accepting_only_a_digest():
     assert '"$U@$H" deploy' in cd and "scp " not in cd and "bash -s" not in cd
 
 
+def test_pasted_vps_secrets_are_normalised_and_the_host_key_still_checked():
+    """Régression du 9 déc. 2026 : « No ED25519 host key is known for *** ». Les secrets
+    collés à la main (retours Windows, espaces, ligne coupée, IP absente) sont remis en
+    forme ; la CLÉ du serveur reste vérifiée (StrictHostKeyChecking=yes + comparaison
+    d'empreinte) et une erreur explicite remplace l'arrêt muet sous bash -eo pipefail."""
+    cd = (ROOT / ".github" / "workflows" / "cd-prod.yml").read_text(encoding="utf-8")
+    assert "tr -s '[:space:]' ' '" in cd and "ssh-*|ecdsa-*)" in cd
+    assert cd.count("tr -d '[:space:]')") == 3                # VPS_HOST (2 étapes), VPS_USER
+    assert """printf '%s\\n' "$K" | tr -d '\\r' > ~/.ssh/id_deploy""" in cd
+    assert "StrictHostKeyChecking=yes" in cd and "StrictHostKeyChecking=no" not in cd
+    assert "ssh-keyscan -T 10 -t ed25519" in cd and '[ "$recue" != "$attendue" ]' in cd
+    assert cd.count("head -1 || true)") == 2
+    assert "::error::VPS_KNOWN_HOSTS illisible" in cd and "::error::VPS_SSH_KEY illisible" in cd
+
+
 def test_backups_use_the_owner_public_key_and_an_off_site_copy():
     """Audit sécurité n° 6 (décision : clé publique + copie externe)."""
     harden = _read("harden_vps.sh")
