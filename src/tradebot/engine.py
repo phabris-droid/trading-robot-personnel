@@ -601,6 +601,8 @@ class Engine:
 
     def _open_signal(self, market, broker, sig, qty: float, last_ts: int) -> None:
         symbol = market.symbol
+        if self.journal is None:                  # jamais d'ordre sans journal
+            return
         result = open_trade(self.journal, broker, market.platform, symbol, sig.side, qty,
                             sig.stop, sig.target, f"{symbol[:12]}-{last_ts}",
                             strategy=market.strategy, alert=self.alert)
@@ -667,10 +669,12 @@ class Engine:
         market = next((m for m in self.settings.markets
                        if m.symbol == symbol and m.enabled), None)
         broker = self.brokers.get(market.platform) if market else None
-        refusal = None
-        if broker is None or self.journal is None:
-            refusal = "plateforme ou journal indisponible"
-        elif self._platform_now(broker) >= prop["expires"]:
+        if market is None or broker is None or self.journal is None:
+            self.alert("warning", f"{symbol} : proposition {pid} refusée — marché, plateforme "
+                                  "ou journal indisponible")
+            return
+        refusal: str | None = None
+        if self._platform_now(broker) >= prop["expires"]:
             refusal = "proposition expirée"
         elif self.control["emergency"] or self.control["paused"] or not self._control_loaded:
             refusal = "robot en pause"
