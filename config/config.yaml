@@ -98,7 +98,7 @@ analysts:
     calendar_url: https://nfs.faireconomy.media/ff_calendar_thisweek.json   # A9 (non officiel)
     refresh_minutes: 1             # flux relus chaque minute (calendrier : 15 min)
     telegram_all_news: true        # chaque nouveau titre et annonce est envoyé sur Telegram
-    telegram_every_minutes: 1      # en direct (propriétaire, 14 déc.)
+    telegram_every_minutes: 15     # annonces groupées toutes les 15 min (propriétaire)
     announcement_impacts: [High]   # annonces « majeures » du calendrier
     crypto_announcement_currencies: [USD]   # A9 : annonces qui bloquent cryptos et or
     high_impact_keywords:          # titre contenant l'un de ces mots = actualité à fort impact
