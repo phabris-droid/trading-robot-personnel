@@ -52,6 +52,15 @@
   #bandeau small { display: block; font-weight: 500; font-size: .88rem; margin-top: 2px; }
   #bandeau.pause { background: #9a6410; } #bandeau.arret { background: var(--live); }
 
+  #cours { overflow: hidden; white-space: nowrap; margin-top: 12px; padding: 10px 0;
+           background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+  #cours .piste { display: inline-flex; animation: defile 30s linear infinite; }
+  #cours:hover .piste { animation-play-state: paused; }
+  #cours span.valeur { padding: 0 22px; font-weight: 700; }
+  #cours b { margin-right: 8px; }
+  @keyframes defile { to { transform: translateX(-50%); } }
+  @media (prefers-reduced-motion: reduce) { #cours { overflow-x: auto; } #cours .piste { animation: none; } }
+
   /* --- indicateurs --------------------------------------------------------------------- */
   .kpis { display: grid; gap: 12px; margin: 14px 0;
           grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
@@ -156,9 +165,10 @@
 </header>
 
 <div id="bandeau" role="status" hidden></div>
+<div id="cours" aria-label="Évolution des marchés sur 24 heures" hidden></div>
 
 <section id="bloc-prop" style="margin-top:14px" hidden>
-  <h2>Positions proposées — rien ne s'ouvre sans votre clic</h2>
+  <h2>Positions proposées</h2>
   <ol id="propositions" class="events"></ol>
 </section>
 
@@ -192,8 +202,6 @@
         <button id="reprendre">▶ Reprendre</button>
         <button id="urgence" class="danger">■ ARRÊT D'URGENCE</button>
       </div>
-      <p class="muted" style="margin:10px 0 0">La pause bloque les nouvelles entrées ; les
-        positions ouvertes gardent leur stop chez la plateforme.</p>
       <div class="forced" role="group" aria-label="Ouverture forcée">
         <select id="f-marche" aria-label="Marché"></select>
         <select id="f-sens" aria-label="Sens"></select>
@@ -225,7 +233,6 @@
   </div>
 </div>
 
-<footer>Données du robot uniquement · aucune ressource externe · rafraîchissement automatique</footer>
 </div>
 
 <dialog id="dlg" aria-labelledby="dlg-titre">
@@ -283,12 +290,10 @@ function carte(label, valeur, sous = "", cls = "") {
          (sous ? `<div class="sub">${sous}</div>` : "") + "</div>";
 }
 
-function portefeuille(k, w, robot) {
+function portefeuille(k, w) {
   // tout le compte (information) ; le robot n'utilise que le Spot
   const total = Object.values(w).reduce((a, v) => a + v, 0);
-  const detail = Object.entries(w).map(([n, v]) => `${txt(n)} ${fmt(v)}`).join(" · ");
-  return carte(`Portefeuille ${NOM[k] || k}`, fmt(total),
-    `USDT · ${detail}<br>utilisable par le robot (Spot) : ${fmt(robot)}`);
+  return carte(`Portefeuille ${NOM[k] || k}`, fmt(total));
 }
 
 function courbe(points) {
@@ -364,19 +369,18 @@ function regles(s) {
 function bandeau(s) {
   const el = $("bandeau"), pauses = Object.keys(s.marches_en_pause || {});
   const causes = (s.causes || []).map((c) => `${c.cible} : ${c.reason}`).join(" · ");
-  let cls = "", titre = "▶ ROBOT DÉMARRÉ", detail = "Il surveille les marchés et peut ouvrir des positions.";
+  let cls = "", titre = "▶ ROBOT DÉMARRÉ", detail = "";
   if (s.statut === "en pause") {
     cls = "pause"; titre = "⏸ ROBOT EN PAUSE";
-    detail = "Aucune nouvelle position. " + causes;
+    detail = causes;
   } else if (s.statut !== "actif") {
     cls = "arret"; titre = "■ ROBOT ARRÊTÉ : " + s.statut.toUpperCase();
-    detail = "Aucune nouvelle position. " + causes;
+    detail = causes;
   } else if (pauses.length) {
     detail = "Marchés en pause : " + pauses.join(", ") + ".";
   }
-  if (cls === "" && !Object.keys(s.capital).length) detail = "Mais aucun capital disponible : aucune position ne peut être ouverte.";
   el.className = cls; el.hidden = false;
-  el.innerHTML = `${txt(titre)}<small>${txt(detail)}</small>`;
+  el.innerHTML = txt(titre) + (detail ? `<small>${txt(detail)}</small>` : "");
   document.title = (cls === "pause" ? "⏸ PAUSE · " : cls ? "■ ARRÊT · " : "▶ ") + (s.mode === "live" ? "RÉEL" : "DÉMO") + " · tradebot";
 }
 function propositions(s) {
@@ -389,6 +393,22 @@ function propositions(s) {
     `<button data-prop="${txt(x.id)}" data-choix="ouvrir">Ouvrir la position</button> ` +
     `<button data-prop="${txt(x.id)}" data-choix="ignorer">Ignorer</button></li>`).join("");
   if (props.length) document.title = `(${props.length}) À VALIDER · tradebot`;
+}
+let versionCours = "";
+function cours(s) {
+  const liste = s.cours || [];
+  $("cours").hidden = liste.length === 0;
+  const version = JSON.stringify(liste);
+  if (version === versionCours) return;       // ne pas relancer le défilement à chaque lecture
+  versionCours = version;
+  const une = liste.map((c) => {
+    const haut = c.change_pct >= 0;
+    return `<span class="valeur num"><b>${txt(c.symbole)}</b>${fmt(c.price, c.price < 10 ? 5 : 2)} ` +
+      `<span class="${haut ? "pos" : "neg"}">${haut ? "▲" : "▼"} ${txt(signe(c.change_pct))} %</span></span>`;
+  }).join("");
+  // deux copies identiques, chacune plus large que l'écran : défilement sans coupure
+  const moitie = une.repeat(Math.max(1, Math.ceil(8 / (liste.length || 1))));
+  $("cours").innerHTML = `<div class="piste">${moitie}${moitie}</div>`;
 }
 function sensPossibles() {
   const m = marches.find((x) => x.symbole === $("f-marche").value);
@@ -416,18 +436,17 @@ async function charger() {
 
     const p = s.pnl;
     const wallets = s.portefeuilles || {};
-    const cartes = Object.entries(s.capital).map(([k, v]) => wallets[k] ? portefeuille(k, wallets[k], v)
+    const cartes = Object.entries(s.capital).map(([k, v]) => wallets[k] ? portefeuille(k, wallets[k])
       : carte(`Capital ${NOM[k] || k}`, fmt(v), depart(v, (s.capital_depart || {})[k], DEVISE[k])));
     for (const [k, v] of Object.entries(s.capital_non_confirme || {})) {
-      if (wallets[k]) { cartes.push(portefeuille(k, wallets[k], v)); continue; }
-      cartes.push(carte(`Capital ${NOM[k] || k}`, fmt(v), txt(v === 0 ? `${DEVISE[k] || ""} · aucun fonds disponible`
-        : v === null ? "lecture impossible pour le moment" : `${DEVISE[k] || ""} · à confirmer`)));
+      if (wallets[k]) { cartes.push(portefeuille(k, wallets[k])); continue; }
+      cartes.push(carte(`Capital ${NOM[k] || k}`, fmt(v)));
     }
-    cartes.push(carte("Capital total", fmt(s.capital_total), "devises additionnées"));
+    cartes.push(carte("Capital total", fmt(s.capital_total)));
     cartes.push(carte("P&L du jour", signe(p.jour), `7 jours : ${txt(signe(p.sept_jours))}`, p.jour >= 0 ? "pos" : "neg"));
     cartes.push(carte("Réussite 7 j", p.reussite_pct === null ? "—" : fmt(p.reussite_pct, 1) + " %",
                       `${p.trades_7j} trade${p.trades_7j > 1 ? "s" : ""}`));
-    cartes.push(carte("Positions", String(s.positions.length), "stops chez la plateforme"));
+    cartes.push(carte("Positions", String(s.positions.length)));
     $("capitaux").innerHTML = cartes.join("");
 
     courbe(s.courbe);
@@ -445,6 +464,7 @@ async function charger() {
 
     regles(s);
     propositions(s);
+    cours(s);
 
     derniersEvenements = s.evenements;
     journal();

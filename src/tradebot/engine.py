@@ -77,6 +77,7 @@ class Engine:
         self.unconfirmed_equity: dict[str, float] = {}   # affichage seul (compte vide, K1)
         self.wallets: dict[str, dict[str, float]] = {}   # affichage seul (tous portefeuilles)
         self._wallets_ts: dict[str, float] = {}
+        self.ticker: dict[str, dict] = {}                # affichage seul (bandeau défilant)
         self.breakers = Breakers(settings.risk, journal, clock)   # disjoncteurs (CDC §4)
         # A4 : verrou de l'état de contrôle, modifié aussi par Telegram et le tableau de bord
         self._lock = threading.RLock()
@@ -542,6 +543,14 @@ class Engine:
             self.alert("error", f"{row['market']} : analyse de la perte impossible "
                                 f"({type(exc).__name__}: {exc})")
 
+    def _update_ticker(self, symbol: str, df) -> None:
+        """Prix et variation sur 24 bougies d'1 h, pour le bandeau du tableau de bord."""
+        if "close" not in df or len(df) < 25:
+            return
+        price, before = float(df["close"].iloc[-1]), float(df["close"].iloc[-25])
+        if math.isfinite(price) and math.isfinite(before) and before > 0:
+            self.ticker[symbol] = {"price": price, "change_pct": (price / before - 1) * 100}
+
     def _decide(self, market) -> None:
         symbol = market.symbol
         broker = self.brokers[market.platform]
@@ -552,6 +561,7 @@ class Engine:
             return
         last_ts = int(df["close_ts"].iloc[-1])
         self._next_candle[symbol] = last_ts + CANDLE_S
+        self._update_ticker(symbol, df)
         seen = self._j("last_candle_seen", symbol)
         seen = seen if seen is not None else self._seen.get(symbol)
         if seen is not None and last_ts <= seen:
