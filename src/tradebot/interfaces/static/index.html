@@ -61,7 +61,7 @@
                  letter-spacing: .06em; }
   .card .value { font-size: 1.55rem; font-weight: 750; margin-top: 4px; white-space: nowrap;
                  overflow: hidden; text-overflow: ellipsis; }
-  .card .sub { color: var(--muted); font-size: .82rem; margin-top: 2px; }
+  .card .sub { color: var(--muted); font-size: .82rem; margin-top: 2px; overflow-wrap: anywhere; }
   .pos { color: var(--up); } .neg { color: var(--down); }
 
   /* --- mise en page -------------------------------------------------------------------- */
@@ -283,6 +283,14 @@ function carte(label, valeur, sous = "", cls = "") {
          (sous ? `<div class="sub">${sous}</div>` : "") + "</div>";
 }
 
+function portefeuille(k, w, robot) {
+  // tout le compte (information) ; le robot n'utilise que le Spot
+  const total = Object.values(w).reduce((a, v) => a + v, 0);
+  const detail = Object.entries(w).map(([n, v]) => `${txt(n)} ${fmt(v)}`).join(" · ");
+  return carte(`Portefeuille ${NOM[k] || k}`, fmt(total),
+    `USDT · ${detail}<br>utilisable par le robot (Spot) : ${fmt(robot)}`);
+}
+
 function courbe(points) {
   const svg = $("courbe");
   if (points.length < 2) {
@@ -407,9 +415,11 @@ async function charger() {
     $("erreur").textContent = "";
 
     const p = s.pnl;
-    const cartes = Object.entries(s.capital).map(([k, v]) =>
-      carte(`Capital ${NOM[k] || k}`, fmt(v), depart(v, (s.capital_depart || {})[k], DEVISE[k])));
+    const wallets = s.portefeuilles || {};
+    const cartes = Object.entries(s.capital).map(([k, v]) => wallets[k] ? portefeuille(k, wallets[k], v)
+      : carte(`Capital ${NOM[k] || k}`, fmt(v), depart(v, (s.capital_depart || {})[k], DEVISE[k])));
     for (const [k, v] of Object.entries(s.capital_non_confirme || {})) {
+      if (wallets[k]) { cartes.push(portefeuille(k, wallets[k], v)); continue; }
       cartes.push(carte(`Capital ${NOM[k] || k}`, fmt(v), txt(v === 0 ? `${DEVISE[k] || ""} · aucun fonds disponible`
         : v === null ? "lecture impossible pour le moment" : `${DEVISE[k] || ""} · à confirmer`)));
     }

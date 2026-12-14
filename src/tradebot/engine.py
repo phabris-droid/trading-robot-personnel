@@ -75,6 +75,8 @@ class Engine:
         self.blocked: set[str] = set()           # marchés bloqués ce cycle (ordre incertain)
         self.equity: dict[str, float] = {}
         self.unconfirmed_equity: dict[str, float] = {}   # affichage seul (compte vide, K1)
+        self.wallets: dict[str, dict[str, float]] = {}   # affichage seul (tous portefeuilles)
+        self._wallets_ts: dict[str, float] = {}
         self.breakers = Breakers(settings.risk, journal, clock)   # disjoncteurs (CDC §4)
         # A4 : verrou de l'état de contrôle, modifié aussi par Telegram et le tableau de bord
         self._lock = threading.RLock()
@@ -260,8 +262,24 @@ class Engine:
                     self._pause(m.symbol, f"devise du compte {currency} (attendu "
                                           f"{ACCOUNT_CURRENCY})")
 
+    def _read_wallets(self, name: str, broker) -> None:
+        """Affichage seul, en réel, toutes les 5 min au plus ; un échec ne bloque rien."""
+        read = getattr(broker, "wallet_totals", None)
+        if read is None or self.settings.mode != "live":
+            return
+        now = self._clock()
+        if now - self._wallets_ts.get(name, float("-inf")) < 300:
+            return
+        self._wallets_ts[name] = now
+        try:
+            self.wallets[name] = read()
+        except Exception as exc:  # noqa: BLE001
+            self.alert("warning", f"{name} : portefeuilles illisibles ({exc})",
+                       key=f"wallets:{name}")
+
     def _read_equity(self) -> None:
         for name, broker in self.brokers.items():
+            self._read_wallets(name, broker)
             try:
                 limit = self.settings.engine.uncertain_order_pause_minutes * 60
                 # 30 min au plus : au-delà, les disjoncteurs jugent de nouveau (audit du 18 nov.)
