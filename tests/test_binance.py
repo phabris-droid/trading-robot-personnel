@@ -939,6 +939,18 @@ def test_r06_commission_dust_is_not_an_unexplained_balance(mock, bn):
     assert bn.untracked_balances() == {"BTC": pytest.approx(0.01)}   # vrai avoir inexpliqué
 
 
+def test_small_or_foreign_balances_never_pause_the_platform(mock, bn):
+    """14 déc. : 0,00004 BTC rapatrié d'Earn mettait les trois cryptos en pause."""
+    bn.baseline = {}
+    bid, _ask = bn.quote("BTCUSDT")
+    mock.get(host=DEMO, path="/api/v3/account").respond(
+        json=_account(btc_free=f"{0.4 / bid:.8f}"))      # 0,40 $ : ignoré
+    assert bn.untracked_balances() == {}
+    mock.get(host=DEMO, path="/api/v3/account").respond(
+        json=_account(btc_free=f"{1.9 / bid:.8f}"))      # 1,90 $ : signalé (plafond 0,50 $)
+    assert "BTC" in bn.untracked_balances()
+
+
 def test_trailing_stop_replaces_the_oco_with_the_new_stop(mock, bn):
     oco = _open(mock, bn)
     _close_routes(mock, btc_free="0.00122")

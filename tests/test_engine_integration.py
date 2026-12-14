@@ -1379,3 +1379,22 @@ def test_proposal_refused_when_paused_ignored_or_expired(tmp_path):
     broker.i += 2                                        # deux bougies plus tard
     assert "expirée" in eng.validate_proposal(pid)
     assert broker.open_calls == []
+
+
+def test_unvalidated_market_is_proposed_with_a_warning_in_live(tmp_path):
+    """14 déc. : en réel, le verdict n'empêche plus la proposition mais doit être affiché."""
+    broker = FakeBroker(DATA)
+    live = _with_validation(True).model_copy(update={"mode": "live"})
+    journal = Journal(tmp_path / "tradebot_live.db", "live")
+    eng = Engine(live, journal, connectors={"binance": lambda: broker},
+                 alert=lambda *_: None,
+                 clock=lambda: broker.data["BTCUSDT"]["close_ts"].iloc[broker.i - 1])
+    eng.validation_path = tmp_path / "absent.json"
+    for _ in range(300):
+        eng.cycle()
+        if eng.proposals():
+            break
+        broker.i += 1
+    assert "validation historique" in eng.proposals()[0]["warning"]
+    assert broker.open_calls == []
+

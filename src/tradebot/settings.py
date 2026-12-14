@@ -393,6 +393,8 @@ class EngineCfg(Strict):
     signal_max_age_minutes: int = Field(ge=1, le=60)
     # 14 déc. (propriétaire) : aucune entrée automatique, chaque position est proposée puis
     # ouverte seulement après son clic ; la proposition expire N min après la clôture
+    # 14 déc. (propriétaire) : reste inexpliqué ignoré jusqu'à cette valeur (USDT)
+    ignored_balance_max_usdt: float = Field(default=0.5, ge=0, le=5)
     owner_validation: bool = False
     proposal_valid_minutes: int = Field(default=60, ge=5, le=60)
 

@@ -205,6 +205,7 @@ engine:
   watchdog_minutes: 5              # alerte si aucun cycle depuis 5 min
   equity_save_minutes: 5           # A7 : capital journalisé toutes les 5 min (/pret : coupures)
   signal_max_age_minutes: 15       # M6 : signal périmé (robot en retard) -> pas d'entrée
+  ignored_balance_max_usdt: 0.5    # reste non reconnu ignoré jusqu'à 0,50 $, au-delà : pause
   owner_validation: true           # true : le robot propose, le propriétaire ouvre d'un clic
   proposal_valid_minutes: 60       # durée de validité d'une proposition (après la clôture)
 
