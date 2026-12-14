@@ -121,6 +121,9 @@ THROTTLE_PAUSE_S = 300.0
 THROTTLE_ALERT_AFTER = 3
 # le calendrier change peu et son site limite les demandes : relu au plus toutes les 15 min
 CALENDAR_EVERY_S = 900.0
+# l'IA relit les nouveaux titres au plus toutes les 15 min (budget de 24 appels par jour)
+AI_RATING_EVERY_S = 900.0
+MAX_RATED_KEPT = 5000
 
 
 def is_throttled(exc: Exception) -> bool:
@@ -201,6 +204,8 @@ class NewsCache:
         self.throttled: dict[str, int] = {}    # refus 429 d'affilée par source
         self._last_refresh = float("-inf")
         self._calendar_read = False
+        self._rated: dict[str, str] = {}      # titre -> impact donne par l'IA
+        self._rated_ts = float("-inf")
         self._worker: threading.Thread | None = None
         # S3 : dernière lecture réussie du calendrier ; trop ancienne (source en panne, fil de
         # veille figé) -> la veille lève une erreur : bloquante en réel, signalée en démo
@@ -304,11 +309,15 @@ class NewsCache:
         news = {url: list(items) for url, items in news.items()}
         normal = [(url, i, item) for url, items in news.items()
                   for i, item in enumerate(items) if item.impact == "normal"]
-        if not normal:
-            return news
-        levels = self.ai.rate_headlines([item.title for _, _, item in normal])
-        for (url, i, item), level in zip(normal, levels, strict=False):
-            if level == "high":
+        unseen = list(dict.fromkeys(item.title for _, _, item in normal
+                                    if item.title not in self._rated))
+        if unseen and self._clock() - self._rated_ts >= AI_RATING_EVERY_S:
+            self._rated_ts = self._clock()
+            if len(self._rated) >= MAX_RATED_KEPT:
+                self._rated.clear()
+            self._rated.update(zip(unseen, self.ai.rate_headlines(unseen), strict=False))
+        for url, i, item in normal:
+            if self._rated.get(item.title) == "high":
                 news[url][i] = replace(item, impact="high")
         return news
 

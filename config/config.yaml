@@ -96,9 +96,9 @@ analysts:
       - https://www.ecb.europa.eu/rss/press.html
       - https://www.fxstreet.com/rss/news
     calendar_url: https://nfs.faireconomy.media/ff_calendar_thisweek.json   # A9 (non officiel)
-    refresh_minutes: 5             # flux relus toutes les 5 min (calendrier : 15 min)
+    refresh_minutes: 1             # flux relus chaque minute (calendrier : 15 min)
     telegram_all_news: true        # chaque nouveau titre et annonce est envoyé sur Telegram
-    telegram_every_minutes: 15     # un seul envoi groupé toutes les 15 min (propriétaire)
+    telegram_every_minutes: 1      # en direct (propriétaire, 14 déc.)
     announcement_impacts: [High]   # annonces « majeures » du calendrier
     crypto_announcement_currencies: [USD]   # A9 : annonces qui bloquent cryptos et or
     high_impact_keywords:          # titre contenant l'un de ces mots = actualité à fort impact
@@ -196,7 +196,7 @@ analysts:
     min_reject_confidence: 0.70    # bornes 0,5 – 1 : l'IA ne fait que bloquer
     max_calls_decisions_per_day: 50
     max_calls_news_per_day: 24
-    max_calls_translation_per_day: 400   # titres envoyés sur Telegram, mis en français
+    max_calls_translation_per_day: 1500  # titres envoyés sur Telegram, mis en français
     timeout_s: 20                  # sans réponse : les règles décident
 
 engine:
