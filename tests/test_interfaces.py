@@ -328,6 +328,15 @@ def test_ticker_lists_markets_with_biggest_rise_first(client, engine):
     assert [c["symbole"] for c in cours] == ["GOLD", "BTCUSDT"]
     assert round(cours[0]["change_pct"], 6) == 2.0 and cours[1]["price"] == 99.0
 
+    class Quotes:                                  # prix du moment, à chaque cycle
+        def quote(self, _symbol):
+            return 109.0, 111.0
+
+    engine.brokers["binance"] = Quotes()
+    engine._refresh_ticker()
+    assert engine.ticker["BTCUSDT"]["price"] == 110.0
+    assert round(engine.ticker["BTCUSDT"]["change_pct"], 6) == 10.0
+
 
 def test_pause_resume_and_emergency_with_confirmation(client, engine):
     assert client.post("/api/pause", auth=GOOD).json()["statut"] == "en pause"

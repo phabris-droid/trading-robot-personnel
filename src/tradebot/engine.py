@@ -195,6 +195,7 @@ class Engine:
             except Exception as exc:  # noqa: BLE001
                 self.alert("error", f"{market.symbol} : {type(exc).__name__}: {exc}",
                            key=f"market:{market.symbol}")
+        self._step("cours", self._refresh_ticker)
         if self.cycles % self.settings.engine.reconcile_every_cycles == 0:
             self._step("réconciliation", self._reconcile)
         self.last_cycle_ts = now                   # battement de cœur
@@ -549,7 +550,25 @@ class Engine:
             return
         price, before = float(df["close"].iloc[-1]), float(df["close"].iloc[-25])
         if math.isfinite(price) and math.isfinite(before) and before > 0:
-            self.ticker[symbol] = {"price": price, "change_pct": (price / before - 1) * 100}
+            self.ticker[symbol] = {"price": price, "change_pct": (price / before - 1) * 100,
+                                   "ref": before}
+
+    def _refresh_ticker(self) -> None:
+        """Prix du moment à chaque cycle (60 s), comparé à la référence d'il y a 24 h.
+        Affichage seul : un échec garde le dernier prix, sans alerte ni effet sur le trading."""
+        for market in self.settings.markets:
+            known = self.ticker.get(market.symbol)
+            broker = self.brokers.get(market.platform)
+            if known is None or broker is None or self._banned(market.platform,
+                                                               int(self._clock())):
+                continue
+            with suppress(Exception):
+                bid, ask = broker.quote(market.symbol)
+                price = (bid + ask) / 2
+                if math.isfinite(price) and price > 0:
+                    self.ticker[market.symbol] = {
+                        "price": price, "ref": known["ref"],
+                        "change_pct": (price / known["ref"] - 1) * 100}
 
     def _decide(self, market) -> None:
         symbol = market.symbol
