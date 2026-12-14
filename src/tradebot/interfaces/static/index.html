@@ -256,10 +256,6 @@
 </div>
 
 <div class="bas">
-    <section>
-      <h2>Alertes et analyses</h2>
-      <ol id="analyses" class="events"></ol>
-    </section>
 </div>
 </div>
 
@@ -375,9 +371,9 @@ function journal() {
     : `<li class="empty">aucun événement</li>`;
 }
 
-let marches = [], versionAnalyses = "";
+let marches = [];
 function regles(s) {
-  const causes = s.causes || [], sugg = s.suggestions || [], ana = s.analyses || [];
+  const causes = s.causes || [], sugg = s.suggestions || [];
   $("bloc-pause").hidden = causes.length === 0;
   $("causes").innerHTML = causes.map((c) => `<li><div class="meta"><span class="chip warning">${txt(c.origin)}</span>` +
     `<b>${txt(c.cible)}</b></div><div class="msg">${txt(c.reason)}</div><div class="muted">` +
@@ -387,14 +383,6 @@ function regles(s) {
   $("suggestions").innerHTML = sugg.map((x) => `<li><div class="meta"><span class="chip info">${txt(x.id)}</span>` +
     `<b>${txt(x.market)}</b></div><div class="msg">${txt(x.text)}</div>` +
     `<button data-sugg="${txt(x.id)}">Valider</button></li>`).join("");
-  // ne redessine l'historique que s'il change : une analyse dépliée reste ouverte
-  const version = JSON.stringify(ana.map((x) => x.ts));
-  if (version !== versionAnalyses) {
-    versionAnalyses = version;
-    $("analyses").innerHTML = ana.length ? ana.map((x) => `<li><details><summary>${txt(x.titre)} ` +
-      `<span class="muted num">${txt(heure(x.ts))}</span></summary><pre>${txt(x.texte)}</pre></details></li>`).join("")
-      : `<li class="empty">aucune analyse pour l'instant</li>`;
-  }
   const liste = (s.marches || []).map((m) => m.symbole).join();
   if (liste !== marches.map((m) => m.symbole).join()) {
     marches = s.marches || [];
@@ -445,7 +433,7 @@ function cours(s) {
   $("cours").innerHTML = `<div class="piste" style="animation-delay:-${(Date.now() / 1000) % 90}s">${moitie}${moitie}</div>`;
 }
 let donneesBougies = {};
-const courtes = {};                       // bougies 5 s par crypto (affichage seul)
+const courtes = {};                       // bougies 1 s par crypto (affichage seul)
 const estCrypto = (n) => n.endsWith("USDT");
 async function rafraichirCourtes() {
   const n = $("g-marche").value;
@@ -466,7 +454,7 @@ function bougies() {
     if (noms.includes(avant)) choix.value = avant;
   }
   const court = estCrypto(choix.value);
-  $("g-titre").textContent = court ? "Bougies 5 s" : "Bougies 1 h";
+  $("g-titre").textContent = court ? "Bougies 1 s" : "Bougies 1 h";
   const tout = (court ? courtes[choix.value] : donneesBougies[choix.value]) || [], svg = $("bougies");
   if (!tout.length) { svg.innerHTML = ""; $("bougies-fin").textContent = ""; return; }
   const vues = tout.slice(-48), debut = tout.length - vues.length;
