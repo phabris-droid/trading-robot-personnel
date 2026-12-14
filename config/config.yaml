@@ -1,5 +1,5 @@
 # Configuration unique du robot. Tout paramètre inconnu ou hors bornes bloque le démarrage.
-mode: demo                 # demo | live (live exige CONFIRM_LIVE_TRADING=OUI)
+mode: demo                 # demo | live (live exige CONFIRM_LIVE_TRADING=OUI) ; TRADEBOT_MODE du .env prime
 timeframe: 1h
 cycle_seconds: 60
 

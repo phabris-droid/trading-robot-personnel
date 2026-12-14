@@ -207,6 +207,18 @@ def test_live_mode_confirmation_can_come_from_env_file(tmp_path, monkeypatch):
     assert load_settings(p).mode == "live"
 
 
+def test_server_can_override_mode_with_same_safeguards():
+    """TRADEBOT_MODE (.env du serveur) choisit le mode, sans contourner les garde-fous."""
+    ok = {"CONFIRM_LIVE_TRADING": "OUI", "DASHBOARD_PASSWORD": "x" * 12}
+    s = load_settings(CFG, env={"TRADEBOT_MODE": "live", **ok})
+    assert s.mode == "live" and s.db_path == "data/tradebot_live.db"
+    with pytest.raises(ConfigError):
+        load_settings(CFG, env={"TRADEBOT_MODE": "live"})
+    with pytest.raises(ConfigError):
+        load_settings(CFG, env={"TRADEBOT_MODE": "reel", **ok})
+    assert load_settings(CFG, env={"TRADEBOT_MODE": ""}).mode == "demo"
+
+
 def test_owner_decision_safety_stop_at_10_pct_drawdown():
     """Décision du propriétaire (23 nov.) : arrêt de sécurité à 10 % de baisse depuis le plus
     haut (au lieu de 15 %), toujours par plateforme (A3)."""

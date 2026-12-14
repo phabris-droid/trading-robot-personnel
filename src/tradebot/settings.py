@@ -516,6 +516,10 @@ def load_settings(path: str | Path = "config/config.yaml", env: dict | None = No
     env = load_env() if env is None else env
     try:
         raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+        # décision du propriétaire (14 déc.) : le serveur choisit le mode sans modifier l'image
+        # (CI et CD démarrent sans .env, donc en démo). Les garde-fous du réel restent ci-dessous.
+        if isinstance(raw, dict) and env.get("TRADEBOT_MODE"):
+            raw["mode"] = env["TRADEBOT_MODE"]
         settings = Settings.model_validate(raw)
     except ValidationError as exc:
         raise ConfigError(_french(exc)) from None
