@@ -1398,3 +1398,43 @@ def test_unvalidated_market_is_proposed_with_a_warning_in_live(tmp_path):
     assert "validation historique" in eng.proposals()[0]["warning"]
     assert broker.open_calls == []
 
+
+def test_autonomy_button_trades_alone_then_gives_back_control(tmp_path):
+    broker, eng = _proposing_engine(tmp_path)
+    assert eng.autonomous() is False
+    eng.set_autonomous(True)
+    assert eng.proposals() == []                         # propositions en attente retirées
+    for _ in range(300):
+        broker.i += 1
+        eng.cycle()
+        if broker.open_calls:
+            break
+    assert broker.open_calls                             # ouvre seul, stop posé
+    assert all(p["stop"] > 0 for p in broker.pos.values())
+    eng.set_autonomous(False)
+    assert eng.manual()
+
+
+def test_autonomy_is_kept_after_restart_and_cut_by_emergency_stop(tmp_path):
+    broker, eng = _proposing_engine(tmp_path)
+    eng.set_autonomous(True)
+    again = Engine(_with_validation(True), eng.journal, connectors={}, alert=lambda *_: None)
+    assert again.autonomous() is True
+    again.request_emergency_stop()
+    assert again.autonomous() is False
+    assert "refusé" in again.set_autonomous(True)
+
+
+def test_autonomous_robot_never_trades_an_unvalidated_market_in_live(tmp_path):
+    live = _with_validation(True).model_copy(update={"mode": "live"})
+    broker = FakeBroker(DATA)
+    journal = Journal(tmp_path / "tradebot_live.db", "live")
+    eng = Engine(live, journal, connectors={"binance": lambda: broker}, alert=lambda *_: None,
+                 clock=lambda: broker.data["BTCUSDT"]["close_ts"].iloc[broker.i - 1])
+    eng.validation_path = tmp_path / "absent.json"
+    eng.set_autonomous(True)
+    for _ in range(120):
+        eng.cycle()
+        broker.i += 1
+    assert broker.open_calls == []
+

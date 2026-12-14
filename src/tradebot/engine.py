@@ -626,7 +626,7 @@ class Engine:
         # pas 1 % fixe (amélioration P2 du CDC §11)
         if self._advisors_block(market, sig, df, last_ts, self._real_risk_pct(market, sig, qty)):
             return
-        if self.settings.engine.owner_validation:
+        if self.manual():
             self._propose(market, sig, qty, last_ts)
             return
         self._j("save_decision", symbol, last_ts, "moteur", False, "")
@@ -744,6 +744,32 @@ class Engine:
             return self.now()
         return value if math.isfinite(value) and value > 0 else self.now()
 
+    # --- mode autonome (bouton du propriétaire) -------------------------------------------------
+
+    def autonomous(self) -> bool:
+        return not self.settings.engine.owner_validation or bool(self.control.get("autonomous"))
+
+    def manual(self) -> bool:
+        return not self.autonomous()
+
+    def set_autonomous(self, active: bool) -> str:
+        """Activé : le robot ouvre seul, dans les limites de risque. Désactivé : il propose.
+        L'état est enregistré (conservé au redémarrage) ; illisible = manuel."""
+        with self._lock:
+            if active and (self.control["emergency"] or not self._control_loaded):
+                return "Mode autonome refusé : arrêt d'urgence en cours ou état illisible."
+            self.control["autonomous"] = bool(active)
+            if active:
+                self.control["proposals"] = []
+            self._save_control()
+        r = self.settings.risk
+        message = ("MODE AUTONOME ACTIVÉ : le robot ouvre seul ses positions (risque "
+                   f"{r.risk_per_trade_pct:g} % par trade, perte du jour max {r.daily_loss_pct:g} %, "
+                   f"baisse max {r.max_drawdown_pct:g} %)" if active else
+                   "MODE MANUEL : le robot propose, rien ne s'ouvre sans votre validation")
+        self.alert("warning", message)
+        return message
+
     def _validation_warning(self, symbol: str) -> str:
         """En réel : texte si le marché n'a pas passé la validation sur 12 mois, sinon ""."""
         if self.settings.mode != "live":
@@ -754,10 +780,10 @@ class Engine:
     def _engine_checks(self, symbol: str, platform: str, forced: bool = False) -> str | None:
         # garde-fou de rentabilité (2026-11-10) : en RÉEL, seul un marché validé « OK »
         # (rentable sur 12 mois, frais compris) est tradé ; en démo, tout continue
-        # 14 déc. (propriétaire) : quand il valide chaque position lui-même, le verdict ne
-        # bloque plus, il est AFFICHÉ sur la proposition
+        # 14 déc. (propriétaire) : quand il valide lui-même (proposition, ouverture forcée), le
+        # verdict ne bloque pas, il est AFFICHÉ ; le robot SEUL ne trade que les marchés validés
         warning = self._validation_warning(symbol)
-        if warning and not self.settings.engine.owner_validation:
+        if warning and not forced and self.autonomous():
             return f"marché non validé en mode réel ({warning})"
         # T8 : capital non confirmé récemment (lecture en panne ou « à confirmer ») : les
         # disjoncteurs ne sont plus mesurés -> aucune entrée
@@ -1463,7 +1489,7 @@ class Engine:
         base: dict[str, Any] = {"emergency": False, "attempts": 0, "paused": "", "markets": {},
                                 "paused_origin": "", "auto": [], "rule2_day": {},
                                 "suggestions": [], "gain_done": [], "gain_ref": {},
-                                "next_sid": 1, "proposals": []}
+                                "next_sid": 1, "proposals": [], "autonomous": False}
         if saved:
             try:
                 loaded = json.loads(saved)
@@ -1486,7 +1512,8 @@ class Engine:
                         or not isinstance(loaded.get("suggestions", []), list) \
                         or not isinstance(loaded.get("gain_done", []), list) \
                         or not isinstance(loaded.get("gain_ref", {}), dict) \
-                        or not isinstance(loaded.get("proposals", []), list):
+                        or not isinstance(loaded.get("proposals", []), list) \
+                        or not isinstance(loaded.get("autonomous", False), bool):
                     raise ValueError("état du moteur : causes de pause illisibles")
                 base.update(loaded)
             except (TypeError, ValueError):
@@ -1539,7 +1566,8 @@ class Engine:
         jusqu'à ce que tout soit fermé (CDC §6). Les entrées restent ensuite en pause."""
         with self._lock:
             self.control.update(emergency=True, attempts=0, paused=f"arrêt d'urgence ({reason})",
-                                paused_origin=rules.URGENCE, proposals=[])
+                                paused_origin=rules.URGENCE, proposals=[],
+                                autonomous=False)
             self._save_control()
         self.alert("critical", f"ARRÊT D'URGENCE demandé ({reason}) : fermeture de toutes les "
                                "positions")
