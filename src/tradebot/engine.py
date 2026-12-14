@@ -74,6 +74,7 @@ class Engine:
         self.last_cycle_ts: float | None = None  # battement de cœur (chien de garde)
         self.blocked: set[str] = set()           # marchés bloqués ce cycle (ordre incertain)
         self.equity: dict[str, float] = {}
+        self.unconfirmed_equity: dict[str, float] = {}   # affichage seul (compte vide, K1)
         self.breakers = Breakers(settings.risk, journal, clock)   # disjoncteurs (CDC §4)
         # A4 : verrou de l'état de contrôle, modifié aussi par Telegram et le tableau de bord
         self._lock = threading.RLock()
@@ -287,6 +288,7 @@ class Engine:
                 if "lecture_a_confirmer" in events:
                     # K1 : lecture aberrante non confirmée -> ni capital courant, ni journal
                     # (sinon l'analyste des risques verrait un faux plus haut ou une fausse chute)
+                    self.unconfirmed_equity[name] = value
                     continue
                 self.equity[name] = value
                 self._equity_ts[name] = self._clock()      # T8 : dernière lecture confirmée

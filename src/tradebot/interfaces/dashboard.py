@@ -264,6 +264,9 @@ def state(_user: str = Depends(require_auth)) -> dict:
         "dernier_cycle": e.last_cycle_ts,
         "capital": {k: round(v, 2) for k, v in e.equity.items()},
         "capital_total": round(sum(e.equity.values()), 2),
+        # 14 déc. (propriétaire) : une plateforme sans capital confirmé reste affichée
+        "capital_non_confirme": {k: e.unconfirmed_equity.get(k)
+                                 for k in e.brokers if k not in e.equity},
         # 30 nov. : point de départ de chaque plateforme (écart lisible d'un coup d'œil)
         "capital_depart": {k: journal.first_equity(k) for k in e.equity} if journal else {},
         "courbe": _live_curve(_curve(journal, now), e.equity, now),

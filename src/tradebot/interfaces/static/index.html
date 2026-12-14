@@ -47,6 +47,11 @@
   #erreur { flex-basis: 100%; color: var(--down); font-weight: 600; }
   #erreur:empty { display: none; }
 
+  #bandeau { margin-top: 12px; padding: 14px 16px; border-radius: var(--radius); color: #fff;
+             font-weight: 750; font-size: 1.15rem; background: var(--demo); }
+  #bandeau small { display: block; font-weight: 500; font-size: .88rem; margin-top: 2px; }
+  #bandeau.pause { background: #9a6410; } #bandeau.arret { background: var(--live); }
+
   /* --- indicateurs --------------------------------------------------------------------- */
   .kpis { display: grid; gap: 12px; margin: 14px 0;
           grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
@@ -149,6 +154,8 @@
   <span id="maj" class="muted num"></span>
   <span id="erreur" role="alert"></span>
 </header>
+
+<div id="bandeau" role="status" hidden></div>
 
 <div class="kpis" id="capitaux"></div>
 
@@ -341,6 +348,24 @@ function regles(s) {
     sensPossibles();
   }
 }
+function bandeau(s) {
+  const el = $("bandeau"), pauses = Object.keys(s.marches_en_pause || {});
+  const causes = (s.causes || []).map((c) => `${c.cible} : ${c.reason}`).join(" · ");
+  let cls = "", titre = "▶ ROBOT DÉMARRÉ", detail = "Il surveille les marchés et peut ouvrir des positions.";
+  if (s.statut === "en pause") {
+    cls = "pause"; titre = "⏸ ROBOT EN PAUSE";
+    detail = "Aucune nouvelle position. " + causes;
+  } else if (s.statut !== "actif") {
+    cls = "arret"; titre = "■ ROBOT ARRÊTÉ : " + s.statut.toUpperCase();
+    detail = "Aucune nouvelle position. " + causes;
+  } else if (pauses.length) {
+    detail = "Marchés en pause : " + pauses.join(", ") + ".";
+  }
+  if (cls === "" && !Object.keys(s.capital).length) detail = "Mais aucun capital disponible : aucune position ne peut être ouverte.";
+  el.className = cls; el.hidden = false;
+  el.innerHTML = `${txt(titre)}<small>${txt(detail)}</small>`;
+  document.title = (cls === "pause" ? "⏸ PAUSE · " : cls ? "■ ARRÊT · " : "▶ ") + (s.mode === "live" ? "RÉEL" : "DÉMO") + " · tradebot";
+}
 function sensPossibles() {
   const m = marches.find((x) => x.symbole === $("f-marche").value);
   $("f-sens").innerHTML = (m ? m.sens : []).map((v) =>
@@ -356,7 +381,7 @@ async function charger() {
     const live = s.mode === "live";
     $("mode").textContent = live ? "RÉEL" : "DÉMO";
     $("mode").className = "badge " + (live ? "live" : "demo");
-    document.title = (live ? "RÉEL" : "DÉMO") + " · tradebot";
+    bandeau(s);
     $("statut").textContent = s.statut;
     $("statut-dot").className = "dot " + (s.statut === "actif" ? "ok" : s.statut === "en pause" ? "warn" : "bad");
     const age = s.dernier_cycle ? Math.max(0, Math.round(s.maintenant - s.dernier_cycle)) : null;
@@ -368,6 +393,10 @@ async function charger() {
     const p = s.pnl;
     const cartes = Object.entries(s.capital).map(([k, v]) =>
       carte(`Capital ${NOM[k] || k}`, fmt(v), depart(v, (s.capital_depart || {})[k], DEVISE[k])));
+    for (const [k, v] of Object.entries(s.capital_non_confirme || {})) {
+      cartes.push(carte(`Capital ${NOM[k] || k}`, fmt(v), txt(v === 0 ? `${DEVISE[k] || ""} · aucun fonds disponible`
+        : v === null ? "lecture impossible pour le moment" : `${DEVISE[k] || ""} · à confirmer`)));
+    }
     cartes.push(carte("Capital total", fmt(s.capital_total), "devises additionnées"));
     cartes.push(carte("P&L du jour", signe(p.jour), `7 jours : ${txt(signe(p.sept_jours))}`, p.jour >= 0 ? "pos" : "neg"));
     cartes.push(carte("Réussite 7 j", p.reussite_pct === null ? "—" : fmt(p.reussite_pct, 1) + " %",
@@ -394,6 +423,8 @@ async function charger() {
     journal();
   } catch (err) {
     $("erreur").textContent = "Robot injoignable : " + err.message;
+    $("bandeau").hidden = false; $("bandeau").className = "arret";
+    $("bandeau").textContent = "■ ROBOT INJOIGNABLE";
     $("statut-dot").className = "dot bad";
   }
 }
