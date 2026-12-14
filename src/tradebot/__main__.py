@@ -5,19 +5,20 @@ puis la boucle du moteur dans le fil principal (qui reçoit SIGTERM).
 """
 import os
 import threading
+from pathlib import Path
 
 from tradebot.journal import Journal, JournalError
 from tradebot.logs import configure_stdlib, log
 from tradebot.settings import ConfigError, load_env, load_settings
 
 
-def _start_dashboard(port: int, env: dict, mode: str) -> threading.Thread:
+def _start_dashboard(port: int, env: dict, mode: str, store: Path) -> threading.Thread:
     import uvicorn
 
     from tradebot.interfaces.dashboard import app, configure
 
     configure(env.get("DASHBOARD_USER", "admin"), env.get("DASHBOARD_PASSWORD", ""), mode,
-              behind_proxy=os.environ.get("TRADEBOT_BEHIND_PROXY") == "1")
+              behind_proxy=os.environ.get("TRADEBOT_BEHIND_PROXY") == "1", store=store)
 
     # 127.0.0.1 hors Docker ; le Dockerfile met DASHBOARD_HOST=0.0.0.0 (port publié
     # uniquement sur 127.0.0.1 de l'hôte par docker-compose).
@@ -92,7 +93,8 @@ def main() -> int:
     configure_health(lambda: engine.last_cycle_ts,
                      settings.engine.watchdog_minutes * 60 + 2 * settings.cycle_seconds)
     configure_engine(engine)
-    _start_dashboard(settings.dashboard.port, env, settings.mode)
+    _start_dashboard(settings.dashboard.port, env, settings.mode,
+                     Path(settings.db_path).parent / "mot_de_passe_tableau.json")
     started = ("Robot démarré en MODE RÉEL" if settings.mode == "live"
                else "Robot démarré en mode DEMO")
     log("info", started)

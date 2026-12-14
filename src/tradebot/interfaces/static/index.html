@@ -44,6 +44,7 @@
   .dot.ok { background: var(--up); box-shadow: 0 0 0 3px rgba(47,191,113,.2); }
   .dot.warn { background: var(--warn); } .dot.bad { background: var(--down); }
   .muted { color: var(--muted); font-size: .85rem; }
+  .compte { color: var(--text); text-decoration: none; cursor: pointer; font-family: inherit; }
   #erreur { flex-basis: 100%; color: var(--down); font-weight: 600; }
   #erreur:empty { display: none; }
 
@@ -170,6 +171,8 @@
   <span class="pill"><span id="statut-dot" class="dot"></span><span id="statut">—</span></span>
   <span class="pill"><span id="cycle-dot" class="dot"></span><span id="cycle" class="num">cycle —</span></span>
   <span id="maj" class="muted num"></span>
+  <a class="pill compte" href="/connexion#mot-de-passe">Mot de passe</a>
+  <button type="button" class="pill compte" id="deconnexion">Déconnexion</button>
   <span id="erreur" role="alert"></span>
 </header>
 
@@ -504,6 +507,7 @@ function sensPossibles() {
 async function charger() {
   try {
     const r = await fetch("/api/state", {credentials: "same-origin", cache: "no-store"});
+    if (r.status === 401) { location.replace("/connexion"); return; }
     if (!r.ok) throw new Error("HTTP " + r.status);
     const s = await r.json();
     if (Number.isFinite(s.rafraichissement_s) && s.rafraichissement_s >= 2) delaiMs = s.rafraichissement_s * 1000;
@@ -594,6 +598,11 @@ async function action(chemin, corps) {
   charger();
 }
 
+$("deconnexion").onclick = async () => {
+  await fetch("/api/deconnexion", {method: "POST", credentials: "same-origin",
+    headers: {"Content-Type": "application/json"}, body: "{}"});
+  location.replace("/connexion");
+};
 $("autonome").onclick = async () => {
   const actif = $("autonome").getAttribute("aria-pressed") !== "true";
   if (!actif || await confirmer("Mode autonome", "Le robot ouvrira seul des positions avec votre argent réel, sans vous demander.", "Activer", true))

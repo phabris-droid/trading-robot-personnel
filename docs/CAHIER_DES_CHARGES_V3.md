@@ -313,6 +313,9 @@ sur 127.0.0.1 seulement ; repli sans Docker : `deploy/install_systemd.sh`.
   les prompts.
 - Mode réel refusé sans `CONFIRM_LIVE_TRADING=OUI` et un mot de passe de 12 caractères ;
   **[V3]** même règle des 12 caractères en démo pour ouvrir le tableau de bord.
+- **Page de connexion (propriétaire, 14 déc.)** : session de 12 h (cookie HttpOnly), le
+  propriétaire peut changer le mot de passe (12 caractères au moins, empreinte scrypt dans
+  data/) ; supprimer ce fichier rétablit celui du .env.
 - **[V3] Tableau de bord (décision S1)** : essais ratés limités **par adresse IP** (1 s, puis
   2 s… jusqu'à 5 min), et pendant l'attente rien n'est évalué, pas même le bon mot de passe ;
   le propriétaire n'est jamais bloqué depuis une autre adresse. En IPv6, la limite porte sur le bloc /64

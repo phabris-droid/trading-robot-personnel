@@ -26,7 +26,7 @@ def test_health_stays_public(client):
 
 def test_pages_require_credentials(client):
     r = client.get("/")
-    assert r.status_code == 401 and "Basic" in r.headers["www-authenticate"]
+    assert r.status_code == 401 and "www-authenticate" not in r.headers
     assert client.get("/api/status").status_code == 401
 
 
@@ -93,7 +93,7 @@ def test_foreign_origin_is_refused_for_modifying_requests(client):
 def test_constant_time_comparison_is_used():
     import inspect
 
-    assert "compare_digest" in inspect.getsource(dashboard.require_auth)
+    assert "compare_digest" in inspect.getsource(dashboard._credentials_ok)
 
 
 # --- /health suit le battement de cœur du moteur --------------------------------------------
@@ -207,3 +207,65 @@ def test_forged_x_forwarded_for_is_ignored_without_the_server_proxy(client, cloc
     local.get("/", auth=("admin", "faux"), headers={"X-Forwarded-For": "1.1.1.1"})
     r = local.get("/", auth=("admin", "faux2"), headers={"X-Forwarded-For": "2.2.2.2"})
     assert r.status_code == 429                       # même adresse réelle : attente imposée
+
+
+NEW = "un-autre-mot-de-passe-long"
+BROWSER = {"Sec-Fetch-Site": "same-origin", "Accept": "text/html"}
+
+
+def _login(c, password):
+    return c.post("/api/connexion", json={"identifiant": GOOD[0], "mot_de_passe": password})
+
+
+def test_browser_goes_through_the_login_page_and_can_log_out(clock):
+    configure(*GOOD)
+    c = TestClient(app)
+    r = c.get("/", headers=BROWSER, auth=GOOD, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/connexion"
+    assert c.get("/connexion").status_code == 200
+    r = _login(c, GOOD[1])
+    assert r.status_code == 200
+    cookie = r.headers["set-cookie"].lower()
+    assert "httponly" in cookie and "samesite=strict" in cookie
+    assert c.get("/", headers=BROWSER).status_code == 200
+    c.post("/api/deconnexion", json={})
+    assert c.get("/api/status", headers=BROWSER).status_code == 401
+
+
+def test_password_change_needs_the_old_one_and_replaces_it(tmp_path, clock):
+    store = tmp_path / "mdp.json"
+    configure(*GOOD, clock=lambda: clock["now"], store=store)
+    other, c = TestClient(app), TestClient(app)
+    assert _login(other, GOOD[1]).status_code == 200
+    body = {"identifiant": GOOD[0], "mot_de_passe": "faux-mot-de-passe", "nouveau": NEW}
+    assert c.post("/api/mot-de-passe", json=body).status_code == 401
+    assert not store.exists()
+    clock["now"] += 2
+    short = body | {"mot_de_passe": GOOD[1], "nouveau": "court"}
+    assert c.post("/api/mot-de-passe", json=short).status_code == 400
+    assert c.post("/api/mot-de-passe", json=short | {"nouveau": NEW}).status_code == 200
+    assert NEW not in store.read_text(encoding="utf-8")          # jamais en clair
+    assert c.get("/api/status").status_code == 200               # reste connecté
+    assert other.get("/api/status").status_code == 401           # les autres sont déconnectés
+    assert _login(TestClient(app), NEW).status_code == 200
+    assert _login(TestClient(app), GOOD[1]).status_code == 401
+
+
+def test_damaged_password_file_refuses_everything(tmp_path, clock):
+    store = tmp_path / "mdp.json"
+    store.write_text("abîmé", encoding="utf-8")
+    configure(*GOOD, store=store)
+    assert _login(TestClient(app), GOOD[1]).status_code == 401
+
+
+def test_session_expires(clock):
+    configure(*GOOD, clock=lambda: clock["now"])
+    c = TestClient(app)
+    assert _login(c, GOOD[1]).status_code == 200
+    clock["now"] += 12 * 3600 + 1
+    assert c.get("/api/status").status_code == 401
+
+
+def test_login_page_has_no_external_resource():
+    page = (dashboard.STATIC / "connexion.html").read_text(encoding="utf-8")
+    assert "http://" not in page and "https://" not in page

@@ -4,7 +4,9 @@ P&L, journal d'événements ; boutons Pause / Reprendre / ARRÊT D'URGENCE avec 
 (contenu complet à l'étape 8).
 
 Sécurité (CDC §8) :
-- authentification Basic : identifiant et mot de passe du .env, comparaison à temps constant ;
+- page de connexion et session (cookie HttpOnly, 12 h) ; le propriétaire peut changer le mot
+  de passe (empreinte scrypt dans data/, sinon celui du .env) ; l'authentification Basic
+  reste admise pour les scripts seulement, jamais depuis un navigateur ;
 - anti-force-brute PAR ADRESSE IP (décision S1) : après un échec, cette adresse attend 1 s,
   puis 2, 4… jusqu'à 5 min, et pendant l'attente AUCUN essai n'est évalué (même le bon mot
   de passe) ; une autre adresse (le propriétaire) n'est jamais bloquée ;
@@ -25,10 +27,13 @@ from urllib.parse import urlsplit
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
+from tradebot.interfaces import acces
+
 STATIC = Path(__file__).parent / "static"
+COOKIE = "tradebot_session"
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 FAILED_LOGIN_INTERVAL_S = 1.0
 MAX_LOCKOUT_S = 300.0             # attente maximale après une série d'échecs (S1)
@@ -60,19 +65,24 @@ class _AuthState:
         self.failures: dict[str, tuple[int, float]] = {}   # IP -> (échecs, bloquée jusqu'à)
         self.behind_proxy = False     # X-Forwarded-For lu seulement derrière Caddy (serveur)
         self.lock = threading.Lock()
+        self.store: Path | None = None   # empreinte du mot de passe choisi
+        self.sessions = acces.Sessions(lambda: self.clock())
 
 
 _auth = _AuthState()
 
 
 def configure(user: str, password: str, mode: str = "demo",
-              clock: Callable[[], float] = time.monotonic, behind_proxy: bool = False) -> None:
+              clock: Callable[[], float] = time.monotonic, behind_proxy: bool = False,
+              store: Path | None = None) -> None:
     """Appelé au démarrage avec DASHBOARD_USER / DASHBOARD_PASSWORD (jamais journalisés).
     `behind_proxy` : vrai seulement derrière le proxy HTTPS du serveur (TRADEBOT_BEHIND_PROXY=1
     dans docker-compose.prod.yml)."""
     _auth.user, _auth.password, _auth.mode, _auth.clock = user or "", password or "", mode, clock
     _auth.behind_proxy = behind_proxy
     _auth.failures = {}
+    _auth.store = store
+    _auth.sessions.close_all()
 
 
 def client_ip(request: Request) -> str:
@@ -105,17 +115,23 @@ def limit_key(ip: str) -> str:
     return ip
 
 
-def require_auth(request: Request,
-                 creds: HTTPBasicCredentials | None = Depends(_basic)) -> str:
-    challenge = {"WWW-Authenticate": 'Basic realm="tradebot", charset="UTF-8"'}
+def _custom_password() -> bool:
+    return _auth.store is not None and _auth.store.exists()
+
+
+def _ensure_enabled() -> None:
+    if _custom_password():
+        return
     if not _auth.password:
         raise HTTPException(503, "tableau de bord désactivé : DASHBOARD_PASSWORD absent")
     if len(_auth.password) < MIN_PASSWORD_LEN:
         # S7 : même en démo, un mot de passe court n'ouvre jamais le tableau de bord
         raise HTTPException(503, f"tableau de bord désactivé : DASHBOARD_PASSWORD de moins de "
                                  f"{MIN_PASSWORD_LEN} caractères")
-    if creds is None:
-        raise HTTPException(401, "identification requise", headers=challenge)
+
+
+def _credentials_ok(request: Request, user: str, password: str) -> None:
+    """Vérifie un essai, avec l'attente anti-force-brute par adresse."""
     ip = limit_key(client_ip(request))
     with _auth.lock:
         count, until = _auth.failures.get(ip, (0, float("-inf")))
@@ -125,19 +141,53 @@ def require_auth(request: Request,
         raise HTTPException(429, f"trop d'essais : réessayer dans {math.ceil(wait)} s",
                             headers={"Retry-After": str(math.ceil(wait))})
     # comparaison à temps constant des deux champs, toujours évalués
-    ok_user = hmac.compare_digest(creds.username.encode(), _auth.user.encode())
-    ok_pass = hmac.compare_digest(creds.password.encode(), _auth.password.encode())
+    ok_user = hmac.compare_digest(user.encode(), _auth.user.encode())
+    if len(password) > acces.MAX_PASSWORD_LEN and _custom_password():
+        ok_pass = False
+    elif _custom_password() and _auth.store is not None:
+        ok_pass = acces.matches_saved(_auth.store, password)
+    else:
+        ok_pass = hmac.compare_digest(password.encode(), _auth.password.encode())
     if ok_user and ok_pass:
         with _auth.lock:
             _auth.failures.pop(ip, None)
-        return creds.username
+        return
     with _auth.lock:
         delay = min(FAILED_LOGIN_INTERVAL_S * 2 ** count, MAX_LOCKOUT_S)
         _auth.failures.pop(ip, None)                       # replacée en dernier (la plus récente)
         _auth.failures[ip] = (count + 1, _auth.clock() + delay)
         while len(_auth.failures) > MAX_TRACKED_IPS:       # mémoire bornée : les plus anciennes
             _auth.failures.pop(next(iter(_auth.failures)))  # partent, jamais tout d'un coup
-    raise HTTPException(401, "identifiant ou mot de passe incorrect", headers=challenge)
+    raise HTTPException(401, "identifiant ou mot de passe incorrect")
+
+
+def require_auth(request: Request,
+                 creds: HTTPBasicCredentials | None = Depends(_basic)) -> str:
+    _ensure_enabled()
+    if _auth.sessions.valid(request.cookies.get(COOKIE, "")):
+        return _auth.user
+    # un navigateur envoie toujours Sec-Fetch-Site : il passe par la page de connexion (sinon
+    # un mot de passe Basic gardé en mémoire rendrait « Déconnexion » sans effet)
+    if creds is None or "sec-fetch-site" in request.headers:
+        raise HTTPException(401, "identification requise")
+    _credentials_ok(request, creds.username, creds.password)
+    return creds.username
+
+
+async def _login_body(request: Request) -> tuple[dict, str, str]:
+    try:
+        body = await request.json()
+    except ValueError:
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+    return body, str(body.get("identifiant", "")), str(body.get("mot_de_passe", ""))
+
+
+def _start_session(response: JSONResponse) -> JSONResponse:
+    response.set_cookie(COOKIE, _auth.sessions.open(), max_age=acces.SESSION_S, path="/",
+                        httponly=True, samesite="strict", secure=_auth.behind_proxy)
+    return response
 
 
 @app.middleware("http")
@@ -198,8 +248,58 @@ def health():
 
 
 @app.get("/", response_class=HTMLResponse)
-def index(_user: str = Depends(require_auth)) -> str:
-    return (STATIC / "index.html").read_text(encoding="utf-8")
+def index(request: Request, creds: HTTPBasicCredentials | None = Depends(_basic)):
+    try:
+        require_auth(request, creds)
+    except HTTPException as exc:
+        if exc.status_code == 401 and "text/html" in request.headers.get("accept", ""):
+            return RedirectResponse("/connexion", status_code=303)
+        raise
+    return HTMLResponse((STATIC / "index.html").read_text(encoding="utf-8"))
+
+
+@app.get("/connexion", response_class=HTMLResponse)
+def login_page() -> str:
+    """Public : le formulaire ne montre rien du robot."""
+    return (STATIC / "connexion.html").read_text(encoding="utf-8")
+
+
+@app.post("/api/connexion")
+async def login(request: Request):
+    _ensure_enabled()
+    _body, user, password = await _login_body(request)
+    _credentials_ok(request, user, password)
+    return _start_session(JSONResponse({"message": "connecté"}))
+
+
+@app.post("/api/deconnexion")
+def logout(request: Request):
+    _auth.sessions.close(request.cookies.get(COOKIE, ""))
+    response = JSONResponse({"message": "déconnecté"})
+    response.delete_cookie(COOKIE, path="/")
+    return response
+
+
+@app.post("/api/mot-de-passe")
+async def change_password(request: Request):
+    """Changement par le propriétaire : l'ancien mot de passe est toujours exigé."""
+    _ensure_enabled()
+    body, user, password = await _login_body(request)
+    _credentials_ok(request, user, password)
+    new = body.get("nouveau")
+    if not isinstance(new, str) or not MIN_PASSWORD_LEN <= len(new) <= acces.MAX_PASSWORD_LEN:
+        raise HTTPException(400, f"nouveau mot de passe : {MIN_PASSWORD_LEN} à "
+                                 f"{acces.MAX_PASSWORD_LEN} caractères")
+    if new == password:
+        raise HTTPException(400, "le nouveau mot de passe doit être différent de l'ancien")
+    if _auth.store is None:
+        raise HTTPException(503, "changement de mot de passe indisponible")
+    acces.save_password(_auth.store, new)
+    _auth.sessions.close_all()              # les autres appareils sont déconnectés
+    engine = _engine_ref["engine"]
+    if engine is not None:
+        engine.alert("warning", "mot de passe du tableau de bord modifié")
+    return _start_session(JSONResponse({"message": "mot de passe modifié"}))
 
 
 @app.get("/api/status")
