@@ -689,3 +689,23 @@ def test_titles_are_translated_once_and_kept_if_the_answer_is_wrong():
 
 def test_titles_stay_unchanged_without_a_key():
     assert ClaudeAdvisor(A.ai, "", clock=lambda: T0).translate(["Hello"]) == ["Hello"]
+
+
+def test_ai_rates_only_new_titles_and_at_most_every_15_minutes():
+    now = {"t": T0}
+    calls = []
+
+    class Ai:
+        def rate_headlines(self, titles):
+            calls.append(list(titles))
+            return ["high"] * len(titles)
+
+    cache = NewsCache(A.news_watch, clock=lambda: now["t"], ai=Ai())
+    first = {"u": [NewsItem("Un", T0, "u", "crypto")]}
+    assert cache._raise_impacts(first)["u"][0].impact == "high"
+    both = {"u": first["u"] + [NewsItem("Deux", T0, "u", "crypto")]}
+    now["t"] += 60                                   # trop tôt : pas de nouvel appel
+    assert [i.impact for i in cache._raise_impacts(both)["u"]] == ["high", "normal"]
+    now["t"] += 900
+    assert [i.impact for i in cache._raise_impacts(both)["u"]] == ["high", "high"]
+    assert calls == [["Un"], ["Deux"]]
