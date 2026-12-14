@@ -107,7 +107,7 @@ def trades_message(journal, limit: int = 10) -> str:
                      for t in trades)
 
 
-def news_message(news, now: float) -> str:
+def news_message(news, now: float, ai=None) -> str:
     if news is None:
         return "Veille indisponible."
     items = sorted((i for i in news.all_news()
@@ -116,17 +116,20 @@ def news_message(news, now: float) -> str:
     if not items:
         return "Aucune actualité importante sur 24 h."
     # audit sécurité du 30 nov. : titres externes neutralisés (liens, /commandes)
-    return "\n".join(f"{_fmt_ts(i.published_ts)} — {safe_title(i.title)}" for i in items[:15])
+    items = items[:15]
+    return "\n".join(f"{_fmt_ts(i.published_ts)} — {safe_title(t)}"
+                     for i, t in zip(items, french([i.title for i in items], ai), strict=True))
 
 
-def agenda_message(news, now: float, impacts=("High",)) -> str:
+def agenda_message(news, now: float, impacts=("High",), ai=None) -> str:
     if news is None:
         return "Agenda indisponible."
     events = sorted((e for e in news.events if e.impact in impacts and 0 <= e.ts - now <= DAY),
                     key=lambda e: e.ts)
     if not events:
         return "Aucune annonce majeure dans les 24 h."
-    return "\n".join(f"{_fmt_ts(e.ts)} {e.currency} — {safe_title(e.title)}" for e in events)
+    return "\n".join(f"{_fmt_ts(e.ts)} {e.currency} — {safe_title(t)}"
+                     for e, t in zip(events, french([e.title for e in events], ai), strict=True))
 
 
 _SUFFIXES = {"co", "com", "org", "net", "uk", "gov", "eu", "europa"}
@@ -138,21 +141,31 @@ def source_name(url: str) -> str:
     return (labels[-1] if labels else "source").upper()
 
 
-def digest_message(items, events) -> str:
+def french(titles: list[str], ai=None) -> list[str]:
+    """Titres traduits si l'IA est disponible, sinon inchangés."""
+    translate = getattr(ai, "translate", None)
+    if translate is None or not titles:
+        return list(titles)
+    return translate(titles)
+
+
+def digest_message(items, events, ai=None) -> str:
     """Toutes les nouvelles informations : titres groupés par source, puis annonces du
     calendrier. Les titres externes sont neutralisés (liens, /commandes)."""
     parts = [f"🗞 Nouvelles informations ({len(items) + len(events)})"]
+    titles = [x.title for x in [*items, *events]]
+    fr = dict(zip(titles, french(titles, ai), strict=True))
     by_source: dict[str, list] = {}
     for item in items:
         by_source.setdefault(source_name(item.source), []).append(item)
     for name, group in by_source.items():
         lines = [f"— {name} —"]
         lines += [f"{'⚠️ ' if i.impact == 'high' else ''}{_fmt_ts(i.published_ts)} — "
-                  f"{safe_title(i.title)}" for i in sorted(group, key=lambda i: i.published_ts)]
+                  f"{safe_title(fr[i.title])}" for i in sorted(group, key=lambda i: i.published_ts)]
         parts.append("\n".join(lines))
     if events:
         lines = ["📅 Calendrier (24 h)"]
-        lines += [f"{_fmt_ts(e.ts)} {e.currency} [{e.impact}] — {safe_title(e.title)}"
+        lines += [f"{_fmt_ts(e.ts)} {e.currency} [{e.impact}] — {safe_title(fr[e.title])}"
                   for e in sorted(events, key=lambda e: e.ts)]
         parts.append("\n".join(lines))
     return "\n\n".join(parts)

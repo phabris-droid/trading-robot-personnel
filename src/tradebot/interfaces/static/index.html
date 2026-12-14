@@ -83,9 +83,8 @@
   .count { color: var(--muted); font-weight: 500; font-size: .82rem; }
   .scroll { overflow-x: auto; }
 
-  .bas { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .bas { display: grid; gap: 14px; }
   .bas .events { max-height: 360px; }
-  @media (max-width: 860px) { .bas { grid-template-columns: minmax(0, 1fr); } }
 
   /* --- actions ------------------------------------------------------------------------- */
   .actions { display: grid; gap: 8px; }
@@ -236,6 +235,15 @@
       </div>
       <p id="info" role="status"></p>
     </section>
+    <section>
+      <h2>Journal
+        <span class="filters" role="group" aria-label="Filtrer le journal">
+          <button data-filtre="tout" aria-pressed="true">Tout</button>
+          <button data-filtre="alertes" aria-pressed="false">Alertes</button>
+        </span>
+      </h2>
+      <ol id="evenements" class="events"></ol>
+    </section>
     <section id="bloc-pause" hidden>
       <h2>Causes de pause</h2>
       <ol id="causes" class="events"></ol>
@@ -251,15 +259,6 @@
     <section>
       <h2>Alertes et analyses</h2>
       <ol id="analyses" class="events"></ol>
-    </section>
-    <section>
-      <h2>Journal
-        <span class="filters" role="group" aria-label="Filtrer le journal">
-          <button data-filtre="tout" aria-pressed="true">Tout</button>
-          <button data-filtre="alertes" aria-pressed="false">Alertes</button>
-        </span>
-      </h2>
-      <ol id="evenements" class="events"></ol>
     </section>
 </div>
 </div>
@@ -495,7 +494,9 @@ function bougies() {
   }
   svg.innerHTML = dessin;
   const fin = vues[vues.length - 1][0];
-  $("bougies-fin").textContent = court ? new Date(fin * 1000).toISOString().slice(11, 19) + " UTC"
+  const dernier = vues[vues.length - 1][4];
+  $("bougies-fin").textContent = court ? "prix " + fmt(dernier, dernier < 10 ? 5 : 2) + " · " +
+      new Date().toISOString().slice(11, 19) + " UTC"
     : "dernière bougie close : " + heure(fin);
 }
 function sensPossibles() {

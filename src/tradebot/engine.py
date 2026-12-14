@@ -35,6 +35,7 @@ from typing import Any
 from tradebot.brokers.base import PositionInconsistent
 from tradebot.analysts import event_report
 from tradebot.analysts.base import AdvisorContext, run_chain
+from tradebot.analysts.geopolitics import safe_title
 from tradebot.analysts.news_watch import ALERT_AFTER_FAILURES
 from tradebot.execution.orders import open_trade, record_position, resolve_uncertain
 from tradebot.execution.reconciliation import reconcile
@@ -49,6 +50,12 @@ from tradebot.settings import CANDLES_FETCHED, Settings
 from tradebot.strategies import EXITS, REGISTRY
 from tradebot.validation import VALIDATION_PATH, load_verdicts
 
+ADVISOR_LABELS = {"veille": "Veille des actualités", "géopolitique": "Veille géopolitique",
+                  "financier": "Analyste financier", "risques": "Analyste des risques",
+                  "ia": "Intelligence artificielle"}
+FIGURE_LABELS = {"gain_risque": "gain/risque", "centile_volatilite": "volatilité (centile)",
+                 "tendance_de_fond": "tendance de fond", "bougie_en_atr": "taille de bougie (ATR)",
+                 "risque_ouvert_pct": "risque ouvert %", "chute_24h_pct": "chute sur 24 h %"}
 CANDLES = CANDLES_FETCHED            # ADV3 : même valeur que la validation de config.yaml
 CANDLE_S = 3600                    # bougies 1 h (CDC §3)
 ACCOUNT_CURRENCY = "USD"           # A10 : devise des calculs de capital et de risque
@@ -1687,12 +1694,32 @@ class Engine:
         for v in verdicts:
             self._j("save_decision", market.symbol, candle_ts, v.advisor, v.blocked,
                     v.reason or ("refus" if v.blocked else ""))
+        # 14 déc. (propriétaire) : l'avis de chaque assistant part sur Telegram
+        self._alert_out("info", self._advice_message(market, sig, verdicts, ctx.analyses))
         last = verdicts[-1] if verdicts else None
         if last is not None and last.blocked:
             self.alert("info", f"{market.symbol} : entrée bloquée par {last.advisor} — "
                                f"{last.reason}")
             return True
         return False
+
+    def _advice_message(self, market, sig, verdicts, figures: dict) -> str:
+        side = "achat" if sig.side == "buy" else "vente"
+        lines = [f"🧠 {market.symbol} ({side}) — avis des assistants"]
+        for n, adv in enumerate(self.analysts or []):
+            label = ADVISOR_LABELS.get(adv.name, adv.name)
+            if n >= len(verdicts):
+                lines.append(f"➖ {label} : non consulté (un refus suffit)")
+                continue
+            v = verdicts[n]
+            reason = safe_title(v.reason) if v.reason else ("refus" if v.blocked else
+                                                            "pas d'objection")
+            lines.append(f"{'❌' if v.blocked else '✅'} {label} : {reason}")
+        shown = [f"{FIGURE_LABELS[k]} {figures[k]}" for k in FIGURE_LABELS
+                 if figures.get(k) is not None]
+        if shown:
+            lines.append("Chiffres : " + " ; ".join(shown))
+        return "\n".join(lines)
 
     # --- lecture publique (tableau de bord, Telegram, rapports) -----------------------------
 
