@@ -575,7 +575,14 @@ class Engine:
         # pas 1 % fixe (amélioration P2 du CDC §11)
         if self._advisors_block(market, sig, df, last_ts, self._real_risk_pct(market, sig, qty)):
             return
+        if self.settings.engine.owner_validation:
+            self._propose(market, sig, qty, last_ts)
+            return
         self._j("save_decision", symbol, last_ts, "moteur", False, "")
+        self._open_signal(market, broker, sig, qty, last_ts)
+
+    def _open_signal(self, market, broker, sig, qty: float, last_ts: int) -> None:
+        symbol = market.symbol
         result = open_trade(self.journal, broker, market.platform, symbol, sig.side, qty,
                             sig.stop, sig.target, f"{symbol[:12]}-{last_ts}",
                             strategy=market.strategy, alert=self.alert)
@@ -583,6 +590,92 @@ class Engine:
             self.alert("info", f"{symbol} : position ouverte ({sig.reason})")
         elif result.status == "unprotected":
             self._pause(symbol, f"position {result.position_id} à vérifier ({result.reason})")
+
+    # --- propositions de position (validation du propriétaire) ----------------------------------
+
+    def _propose(self, market, sig, qty: float, candle_ts: int) -> None:
+        with self._lock:
+            number = self.control["next_sid"]
+            self.control["next_sid"] = number + 1
+            prop = {"id": f"P{number}", "market": market.symbol, "platform": market.platform,
+                    "side": sig.side, "entry": sig.entry, "stop": sig.stop, "target": sig.target,
+                    "qty": qty, "risk": abs(sig.entry - sig.stop) * qty, "reason": sig.reason,
+                    "candle_ts": candle_ts,
+                    "expires": candle_ts + self.settings.engine.proposal_valid_minutes * 60}
+            # une seule proposition par marché : la plus récente
+            self.control["proposals"] = [p for p in self.control["proposals"]
+                                         if p["market"] != market.symbol] + [prop]
+            self._save_control()
+        self._j("save_decision", market.symbol, candle_ts, "moteur", False,
+                f"proposition {prop['id']} à valider")
+        self.alert("warning", f"{market.symbol} : PROPOSITION {prop['id']} — "
+                              f"{'achat' if sig.side == 'buy' else 'vente'} {qty:g} vers "
+                              f"{sig.entry:.6g}, stop {sig.stop:.6g}, objectif {sig.target:.6g} "
+                              f"({sig.reason}). Rien n'est ouvert sans votre validation "
+                              f"(tableau de bord ou /valider {prop['id']}).")
+
+    def proposals(self) -> list[dict]:
+        now = self._clock()
+        with self._lock:
+            return [dict(p) for p in self.control["proposals"] if p["expires"] > now]
+
+    def validate_proposal(self, pid: str) -> str:
+        pid = pid.strip().upper()
+        if not any(p["id"] == pid for p in self.proposals()):
+            return f"Proposition {pid} introuvable ou expirée."
+        with self._lock:
+            self._requests.append({"type": "proposition", "id": pid})
+        return f"Proposition {pid} validée : ouverte au prochain cycle, après les contrôles."
+
+    def reject_proposal(self, pid: str) -> str:
+        if self._take_proposal(pid.strip().upper()) is None:
+            return f"Proposition {pid} introuvable ou déjà traitée."
+        return f"Proposition {pid} ignorée."
+
+    def _take_proposal(self, pid: str) -> dict | None:
+        """Retire la proposition AVANT tout ordre : un second clic n'envoie jamais rien."""
+        with self._lock:
+            found = next((p for p in self.control["proposals"] if p["id"] == pid), None)
+            if found is not None:
+                self.control["proposals"] = [p for p in self.control["proposals"] if p is not found]
+                self._save_control()
+        return found
+
+    def _apply_proposal(self, pid: str) -> None:
+        prop = self._take_proposal(pid)
+        if prop is None:
+            return
+        symbol = prop["market"]
+        market = next((m for m in self.settings.markets
+                       if m.symbol == symbol and m.enabled), None)
+        broker = self.brokers.get(market.platform) if market else None
+        refusal = None
+        if broker is None or self.journal is None:
+            refusal = "plateforme ou journal indisponible"
+        elif self._platform_now(broker) >= prop["expires"]:
+            refusal = "proposition expirée"
+        elif self.control["emergency"] or self.control["paused"] or not self._control_loaded:
+            refusal = "robot en pause"
+        elif symbol in self.paused or symbol in self.blocked:
+            refusal = self.paused.get(symbol, "ordre incertain en cours")
+        elif self.auto_causes(symbol, market.platform):
+            refusal = "; ".join(c["reason"] for c in self.auto_causes(symbol, market.platform))
+        elif self._banned(market.platform, int(self._clock())):
+            refusal = "IP bannie par la plateforme"
+        else:
+            refusal = self._engine_checks(symbol, market.platform)
+        if refusal is None:
+            sig = Signal(prop["side"], prop["entry"], prop["stop"], prop["target"], prop["reason"])
+            qty, why = self._size(market, broker, sig)       # taille au prix ACTUEL
+            refusal = why if qty <= 0 else None
+        if refusal:
+            self.alert("warning", f"{symbol} : proposition {pid} refusée — {refusal}")
+            return
+        df = broker.candles(symbol, limit=CANDLES)
+        if self._advisors_block(market, sig, df, prop["candle_ts"],
+                                self._real_risk_pct(market, sig, qty)):
+            return
+        self._open_signal(market, broker, sig, qty, prop["candle_ts"])
 
     def _platform_now(self, broker) -> float:
         """R08 / R10 : heure de la plateforme quand elle est connue (horloge du VPS décalée),
@@ -1069,6 +1162,8 @@ class Engine:
                     "suggestions à valider : " + (steps or "conserver (aucun stop à remonter)"))
 
     def validate_suggestion(self, sid: str) -> str:
+        if sid.strip().upper().startswith("P"):          # /valider P3 : proposition de position
+            return self.validate_proposal(sid)
         """Validation du propriétaire (tableau de bord ou Telegram, après confirmation) :
         exécutée par le moteur au cycle suivant."""
         with self._lock:
@@ -1153,7 +1248,9 @@ class Engine:
             pending, self._requests = self._requests, []
         for req in pending:
             try:
-                if req["type"] == "suggestion":
+                if req["type"] == "proposition":
+                    self._apply_proposal(req["id"])
+                elif req["type"] == "suggestion":
                     self._apply_suggestion(req["id"])
                 elif req["type"] == "ouvrir":
                     self._forced_open(req["symbol"], req["side"])
@@ -1299,7 +1396,7 @@ class Engine:
         base: dict[str, Any] = {"emergency": False, "attempts": 0, "paused": "", "markets": {},
                                 "paused_origin": "", "auto": [], "rule2_day": {},
                                 "suggestions": [], "gain_done": [], "gain_ref": {},
-                                "next_sid": 1}
+                                "next_sid": 1, "proposals": []}
         if saved:
             try:
                 loaded = json.loads(saved)
@@ -1321,7 +1418,8 @@ class Engine:
                         or not isinstance(loaded.get("rule2_day", {}), dict) \
                         or not isinstance(loaded.get("suggestions", []), list) \
                         or not isinstance(loaded.get("gain_done", []), list) \
-                        or not isinstance(loaded.get("gain_ref", {}), dict):
+                        or not isinstance(loaded.get("gain_ref", {}), dict) \
+                        or not isinstance(loaded.get("proposals", []), list):
                     raise ValueError("état du moteur : causes de pause illisibles")
                 base.update(loaded)
             except (TypeError, ValueError):
@@ -1374,7 +1472,7 @@ class Engine:
         jusqu'à ce que tout soit fermé (CDC §6). Les entrées restent ensuite en pause."""
         with self._lock:
             self.control.update(emergency=True, attempts=0, paused=f"arrêt d'urgence ({reason})",
-                                paused_origin=rules.URGENCE)
+                                paused_origin=rules.URGENCE, proposals=[])
             self._save_control()
         self.alert("critical", f"ARRÊT D'URGENCE demandé ({reason}) : fermeture de toutes les "
                                "positions")

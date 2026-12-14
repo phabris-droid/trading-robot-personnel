@@ -157,6 +157,11 @@
 
 <div id="bandeau" role="status" hidden></div>
 
+<section id="bloc-prop" style="margin-top:14px" hidden>
+  <h2>Positions proposées — rien ne s'ouvre sans votre clic</h2>
+  <ol id="propositions" class="events"></ol>
+</section>
+
 <div class="kpis" id="capitaux"></div>
 
 <div class="cols">
@@ -366,6 +371,17 @@ function bandeau(s) {
   el.innerHTML = `${txt(titre)}<small>${txt(detail)}</small>`;
   document.title = (cls === "pause" ? "⏸ PAUSE · " : cls ? "■ ARRÊT · " : "▶ ") + (s.mode === "live" ? "RÉEL" : "DÉMO") + " · tradebot";
 }
+function propositions(s) {
+  const props = s.propositions || [];
+  $("bloc-prop").hidden = props.length === 0;
+  $("propositions").innerHTML = props.map((x) => `<li><div class="meta">${sens(x.side)}<b>${txt(x.market)}</b>` +
+    `<span class="muted num">valable jusqu'à ${txt(heure(x.expires))}</span></div>` +
+    `<div class="msg num">quantité ${fmt(x.qty, 6)} · entrée ${fmt(x.entry, 5)} · stop ${fmt(x.stop, 5)} · ` +
+    `objectif ${fmt(x.target, 5)} · perte prévue au stop ≈ ${fmt(x.risk)} $<br>${txt(x.reason)}</div>` +
+    `<button data-prop="${txt(x.id)}" data-choix="ouvrir">Ouvrir la position</button> ` +
+    `<button data-prop="${txt(x.id)}" data-choix="ignorer">Ignorer</button></li>`).join("");
+  if (props.length) document.title = `(${props.length}) À VALIDER · tradebot`;
+}
 function sensPossibles() {
   const m = marches.find((x) => x.symbole === $("f-marche").value);
   $("f-sens").innerHTML = (m ? m.sens : []).map((v) =>
@@ -418,6 +434,7 @@ async function charger() {
       [3, 4, 5, 6, 7]);
 
     regles(s);
+    propositions(s);
 
     derniersEvenements = s.evenements;
     journal();
@@ -477,6 +494,12 @@ $("ouvrir").onclick = async () => {
   if (!marche || !sens) return;
   if (await confirmer("Ouverture forcée", `Ouvrir ${marche} (${sens === "buy" ? "achat" : "vente"}) malgré la pause ? Les limites (taille, positions, mode) et le stop chez la plateforme s'appliquent ; les analystes avertissent sans bloquer. La pause reste active.`, "Ouvrir"))
     action("/api/ouvrir", {marche, sens, confirmer: true});
+};
+$("propositions").onclick = async (ev) => {
+  const {prop: id, choix} = ev.target.dataset;
+  if (!id) return;
+  if (choix === "ignorer" || await confirmer("Ouvrir " + id, "Cet ordre sera envoyé à la plateforme avec son stop. Confirmer ?", "Ouvrir"))
+    action("/api/proposition", {id, choix, confirmer: true});
 };
 $("suggestions").onclick = async (ev) => {
   const id = ev.target.dataset.sugg;

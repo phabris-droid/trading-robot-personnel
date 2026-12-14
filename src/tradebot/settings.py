@@ -391,6 +391,10 @@ class EngineCfg(Strict):
     equity_save_minutes: int = Field(ge=1, le=10)
     # M6 : un signal plus vieux que N min après la clôture de sa bougie n'est pas tradé
     signal_max_age_minutes: int = Field(ge=1, le=60)
+    # 14 déc. (propriétaire) : aucune entrée automatique, chaque position est proposée puis
+    # ouverte seulement après son clic ; la proposition expire N min après la clôture
+    owner_validation: bool = False
+    proposal_valid_minutes: int = Field(default=60, ge=5, le=60)
 
 
 class Reports(Strict):
