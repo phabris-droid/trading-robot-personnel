@@ -211,7 +211,7 @@ def build_scheduler(jobs: Jobs, settings):
                   hour=int(ah), minute=int(am), id="audit_hebdomadaire")
     sched.add_job(jobs.watchdog, "interval", minutes=1, id="chien_de_garde")
     sched.add_job(jobs.announcements, "interval", minutes=5, id="annonces")
-    sched.add_job(lambda: jobs._safe("informations", jobs.news_digest), "interval", minutes=5,
+    sched.add_job(lambda: jobs._safe("informations", jobs.news_digest), "interval", minutes=1,
                   id="informations")
     sched.add_job(jobs.healthcheck, "interval", minutes=5, id="healthchecks")
     return sched
