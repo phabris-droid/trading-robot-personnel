@@ -24,6 +24,8 @@ from tradebot.validation import (
 )
 
 ANNOUNCE_BEFORE_S = 3600
+DIGEST_FIRST_S = 3600         # premier envoi : la dernière heure seulement
+DIGEST_MAX_AGE_S = 6 * 3600   # ensuite : un titre plus vieux n'est plus une nouvelle
 AUDIT_CANDLES = 1000          # ~6 semaines : 7 jours audités + fenêtre de chauffe des stratégies
 
 
@@ -37,6 +39,8 @@ class Jobs:
         self._http = http or httpx.Client(timeout=10)
         self._announced: set[tuple] = set()      # annonces et événements déjà signalés
         self._silent_alerted = False
+        self._forwarded: set[tuple] = set()      # informations déjà envoyées
+        self._digest_started = False
 
     def _safe(self, name: str, fn) -> None:
         try:
@@ -164,6 +168,29 @@ class Jobs:
                             f"sources) : {safe_title(ev.title[:150])} — nouvelles entrées bloquées "
                             f"{geo_cfg.block_hours:g} h")
 
+    def news_digest(self) -> None:
+        """Envoie au propriétaire chaque titre et chaque annonce pas encore transmis."""
+        if self.news is None or not self.engine.settings.analysts.news_watch.telegram_all_news:
+            return
+        now = self.engine.now()
+        max_age = DIGEST_MAX_AGE_S if self._digest_started else DIGEST_FIRST_S
+        items = []
+        geo = [i for group in list(self.news.geo.values()) for i in group]
+        for item in self.news.all_news() + geo:
+            key = ("titre", item.title.casefold())
+            if now - item.published_ts <= max_age and key not in self._forwarded:
+                self._forwarded.add(key)
+                items.append(item)
+        events = []
+        for ev in self.news.events:
+            ev_key = ("annonce", ev.title, ev.currency, ev.ts)
+            if 0 < ev.ts - now <= reports.DAY and ev_key not in self._forwarded:
+                self._forwarded.add(ev_key)
+                events.append(ev)
+        if items or events:
+            self._digest_started = True
+            self.notify(reports.digest_message(items, events))
+
     def healthcheck(self) -> None:
         last = self.engine.last_cycle_ts
         limit = self.engine.settings.engine.watchdog_minutes * 60
@@ -184,5 +211,7 @@ def build_scheduler(jobs: Jobs, settings):
                   hour=int(ah), minute=int(am), id="audit_hebdomadaire")
     sched.add_job(jobs.watchdog, "interval", minutes=1, id="chien_de_garde")
     sched.add_job(jobs.announcements, "interval", minutes=5, id="annonces")
+    sched.add_job(lambda: jobs._safe("informations", jobs.news_digest), "interval", minutes=5,
+                  id="informations")
     sched.add_job(jobs.healthcheck, "interval", minutes=5, id="healthchecks")
     return sched

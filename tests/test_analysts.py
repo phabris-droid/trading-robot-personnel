@@ -653,3 +653,27 @@ def test_blocking_reasons_never_carry_a_clickable_link_or_command():
     for r in (reason, reason2):
         assert r and "https://" not in r and "http://" not in r
         assert " /reprendre" not in r and " /urgence" not in r
+
+
+def test_source_answering_429_is_left_alone_for_an_hour():
+    now = {"t": 1_000_000.0}
+    calls = []
+
+    def handler(request):
+        calls.append(str(request.url))
+        if "limite" in str(request.url):
+            return httpx.Response(429)
+        return httpx.Response(200, content=b"[]")
+
+    cfg = A.news_watch.model_copy(update={"feeds": ["https://limite.example/rss"]})
+    cache = NewsCache(cfg, client=httpx.Client(transport=httpx.MockTransport(handler)),
+                      clock=lambda: now["t"])
+    for _ in range(3):                       # 45 minutes : un seul appel, aucune alerte
+        cache.refresh(force=True)
+        now["t"] += 900
+    assert sum("limite" in c for c in calls) == 1
+    assert "https://limite.example/rss" not in cache.errors
+    for _ in range(2):                       # refus répétés : finit par être signalé
+        now["t"] += 3600
+        cache.refresh(force=True)
+    assert "https://limite.example/rss" in cache.errors

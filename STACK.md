@@ -12,7 +12,7 @@
 | Tableau de bord (§7)                 | FastAPI/Starlette ≥ 0.49.1 + uvicorn, HTML + JS vanilla servis localement | « sans ressource externe », lisible sur téléphone |
 | Telegram (§7)                        | `python-telegram-bot` v21                   | commandes, filtre sur le chat du propriétaire |
 | IA (§5)                              | SDK `anthropic`, modèle Haiku               | conseiller qui ne peut que bloquer, budgets d'appels séparés |
-| Veille (§5)                          | `feedparser` + lecture plafonnée (2 Mo, 20 s) | flux CoinDesk, Cointelegraph, Fed, BCE, FXStreet |
+| Veille (§5)                          | `feedparser` + lecture plafonnée (2 Mo, 20 s) | flux Decrypt, Cointelegraph, Fed, BCE, FXStreet |
 | Tâches planifiées                    | `APScheduler`                               | 7 h UTC, dimanche 18 h UTC, chien de garde 5 min |
 | Journaux                             | `structlog` (JSON)                          | jamais de secrets dans les logs |
 | Tests (§9)                           | `pytest`, `hypothesis`, `respx`             | réseau simulé, tests de propriété, simulation de pannes |

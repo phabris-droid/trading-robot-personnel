@@ -640,7 +640,10 @@ class Engine:
                             sig.stop, sig.target, f"{symbol[:12]}-{last_ts}",
                             strategy=market.strategy, alert=self.alert)
         if result.status == "opened":
-            self.alert("info", f"{symbol} : position ouverte ({sig.reason})")
+            warning = self._validation_warning(symbol)
+            self.alert("warning" if warning else "info",
+                       f"{symbol} : position ouverte ({sig.reason})"
+                       + (f" — ATTENTION, {warning}" if warning else ""))
         elif result.status == "unprotected":
             self._pause(symbol, f"position {result.position_id} à vérifier ({result.reason})")
 
@@ -762,11 +765,7 @@ class Engine:
             if active:
                 self.control["proposals"] = []
             self._save_control()
-        r = self.settings.risk
-        message = ("MODE AUTONOME ACTIVÉ : le robot ouvre seul ses positions (risque "
-                   f"{r.risk_per_trade_pct:g} % par trade, perte du jour max {r.daily_loss_pct:g} %, "
-                   f"baisse max {r.max_drawdown_pct:g} %)" if active else
-                   "MODE MANUEL : le robot propose, rien ne s'ouvre sans votre validation")
+        message = "MODE AUTONOME activé" if active else "MODE MANUEL activé"
         self.alert("warning", message)
         return message
 
@@ -780,10 +779,10 @@ class Engine:
     def _engine_checks(self, symbol: str, platform: str, forced: bool = False) -> str | None:
         # garde-fou de rentabilité (2026-11-10) : en RÉEL, seul un marché validé « OK »
         # (rentable sur 12 mois, frais compris) est tradé ; en démo, tout continue
-        # 14 déc. (propriétaire) : quand il valide lui-même (proposition, ouverture forcée), le
-        # verdict ne bloque pas, il est AFFICHÉ ; le robot SEUL ne trade que les marchés validés
+        # 14 déc. (propriétaire) : le verdict ne bloque plus, ni en validation ni en mode
+        # autonome (décision explicite) ; il reste affiché et signalé à l'ouverture
         warning = self._validation_warning(symbol)
-        if warning and not forced and self.autonomous():
+        if warning and not self.settings.engine.owner_validation:
             return f"marché non validé en mode réel ({warning})"
         # T8 : capital non confirmé récemment (lecture en panne ou « à confirmer ») : les
         # disjoncteurs ne sont plus mesurés -> aucune entrée

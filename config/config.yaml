@@ -90,13 +90,14 @@ analysts:
     feed_max_bytes: 2097152        # CDC §8 : 2 Mo maximum
     feed_timeout_s: 20             # CDC §8 : 20 s maximum
     feeds:
-      - https://www.coindesk.com/arc/outboundfeeds/rss/
+      - https://decrypt.co/feed      # remplace CoinDesk, qui refuse les robots (14 déc.)
       - https://cointelegraph.com/rss
       - https://www.federalreserve.gov/feeds/press_all.xml
       - https://www.ecb.europa.eu/rss/press.html
       - https://www.fxstreet.com/rss/news
     calendar_url: https://nfs.faireconomy.media/ff_calendar_thisweek.json   # A9 (non officiel)
     refresh_minutes: 15            # flux et calendrier relus au plus toutes les 15 min
+    telegram_all_news: true        # chaque nouveau titre et annonce est envoyé sur Telegram
     announcement_impacts: [High]   # annonces « majeures » du calendrier
     crypto_announcement_currencies: [USD]   # A9 : annonces qui bloquent cryptos et or
     high_impact_keywords:          # titre contenant l'un de ces mots = actualité à fort impact

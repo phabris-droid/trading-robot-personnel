@@ -49,7 +49,6 @@
 
   #bandeau { margin-top: 12px; padding: 14px 16px; border-radius: var(--radius); color: #fff;
              font-weight: 750; font-size: 1.15rem; background: var(--demo); }
-  #bandeau small { display: block; font-weight: 500; font-size: .88rem; margin-top: 2px; }
   #bandeau.pause { background: #9a6410; } #bandeau.arret { background: var(--live); }
 
   #cours { overflow: hidden; white-space: nowrap; margin-top: 12px; padding: 10px 0;
@@ -82,6 +81,10 @@
                  font-size: .95rem; margin: 0 0 10px; }
   .count { color: var(--muted); font-weight: 500; font-size: .82rem; }
   .scroll { overflow-x: auto; }
+
+  .bas { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .bas .events { max-height: 360px; }
+  @media (max-width: 860px) { .bas { grid-template-columns: minmax(0, 1fr); } }
 
   /* --- actions ------------------------------------------------------------------------- */
   .actions { display: grid; gap: 8px; }
@@ -238,6 +241,10 @@
       <h2>Suggestions à valider</h2>
       <ol id="suggestions" class="events"></ol>
     </section>
+  </div>
+</div>
+
+<div class="bas">
     <section>
       <h2>Alertes et analyses</h2>
       <ol id="analyses" class="events"></ol>
@@ -251,9 +258,7 @@
       </h2>
       <ol id="evenements" class="events"></ol>
     </section>
-  </div>
 </div>
-
 </div>
 
 <dialog id="dlg" aria-labelledby="dlg-titre">
@@ -360,7 +365,8 @@ function courbe(points, total) {
 }
 
 function journal() {
-  const liste = derniersEvenements.filter((e) => filtre === "tout" || ALERTES.has(e.level));
+  const liste = derniersEvenements.filter((e) => (filtre === "tout" || ALERTES.has(e.level))
+    && !/^MODE (AUTONOME|MANUEL)/.test(e.message));
   $("evenements").innerHTML = liste.length
     ? liste.map((e) => `<li><div class="meta"><span class="chip ${txt(e.level)}">${txt(e.level)}</span>` +
         `<span class="muted num">${txt(heure(e.ts))}</span></div><div class="msg">${txt(e.message)}</div></li>`).join("")
@@ -400,21 +406,12 @@ function bouton_autonome(s) {
   b.textContent = "🤖 Mode autonome : " + (s.autonome ? "ACTIVÉ" : "désactivé");
 }
 function bandeau(s) {
-  const el = $("bandeau"), pauses = Object.keys(s.marches_en_pause || {});
-  const causes = (s.causes || []).map((c) => `${c.cible} : ${c.reason}`).join(" · ");
-  let cls = "", titre = "▶ ROBOT DÉMARRÉ", detail = "";
-  if (s.statut === "en pause") {
-    cls = "pause"; titre = "⏸ ROBOT EN PAUSE";
-    detail = causes;
-  } else if (s.statut !== "actif") {
-    cls = "arret"; titre = "■ ROBOT ARRÊTÉ : " + s.statut.toUpperCase();
-    detail = causes;
-  } else if (pauses.length) {
-    detail = "Marchés en pause : " + pauses.join(", ") + ".";
-  }
-  el.className = cls; el.hidden = false;
-  el.innerHTML = txt(titre) + (detail ? `<small>${txt(detail)}</small>` : "");
-  document.title = (cls === "pause" ? "⏸ PAUSE · " : cls ? "■ ARRÊT · " : "▶ ") + (s.mode === "live" ? "RÉEL" : "DÉMO") + " · tradebot";
+  const el = $("bandeau");
+  let cls = "", titre = "▶ ROBOT ACTIF";
+  if (s.statut === "en pause") { cls = "pause"; titre = "⏸ ROBOT EN PAUSE"; }
+  else if (s.statut !== "actif") { cls = "arret"; titre = "■ ROBOT FERMÉ"; }
+  el.className = cls; el.hidden = false; el.textContent = titre;
+  document.title = (cls === "pause" ? "⏸ PAUSE · " : cls ? "■ FERMÉ · " : "▶ ") + (s.mode === "live" ? "RÉEL" : "DÉMO") + " · tradebot";
 }
 function propositions(s) {
   const props = s.propositions || [];
@@ -456,9 +453,9 @@ async function rafraichirCourtes() {
     if (!r.ok) return;
     courtes[n] = (await r.json()).bougies;
     bougies();
-  } catch (e) { /* nouvel essai dans 5 s */ }
+  } catch (e) { /* nouvel essai dans 1 s */ }
 }
-setInterval(rafraichirCourtes, 5000);
+setInterval(rafraichirCourtes, 1000);
 function bougies() {
   const choix = $("g-marche"), noms = Object.keys(donneesBougies);
   if (noms.join() !== [...choix.options].map((o) => o.value).join()) {
@@ -562,7 +559,7 @@ async function charger() {
   } catch (err) {
     $("erreur").textContent = "Robot injoignable : " + err.message;
     $("bandeau").hidden = false; $("bandeau").className = "arret";
-    $("bandeau").textContent = "■ ROBOT INJOIGNABLE";
+    $("bandeau").textContent = "■ ROBOT FERMÉ (injoignable)";
     $("statut-dot").className = "dot bad";
   }
 }
@@ -600,7 +597,7 @@ async function action(chemin, corps) {
 $("autonome").onclick = async () => {
   const actif = $("autonome").getAttribute("aria-pressed") !== "true";
   if (!actif || await confirmer("Mode autonome", "Le robot ouvrira seul des positions avec votre argent réel, sans vous demander.", "Activer", true))
-    action("/api/autonome", {actif, confirmer: true});
+    action("/api/autonome", {actif, confirmer: true}).then(() => { $("info").textContent = ""; });
 };
 $("pause").onclick = async () => {
   if (await confirmer("Pause des entrées", "Le robot n'ouvrira plus de position. Les positions ouvertes restent protégées par leur stop.", "Mettre en pause"))

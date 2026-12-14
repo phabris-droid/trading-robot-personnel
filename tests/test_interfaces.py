@@ -272,7 +272,7 @@ def test_scheduler_uses_config_times_in_utc(engine):
     sched = build_scheduler(Jobs(engine, lambda _m: None), S)
     jobs = {j.id: str(j.trigger) for j in sched.get_jobs()}
     assert set(jobs) == {"rapport_matin", "audit_hebdomadaire", "chien_de_garde", "annonces",
-                         "healthchecks"}
+                         "informations", "healthchecks"}
     assert "hour='7'" in jobs["rapport_matin"] and "day_of_week='sun'" in jobs["audit_hebdomadaire"]
     assert "hour='18'" in jobs["audit_hebdomadaire"]
 
@@ -308,7 +308,7 @@ def test_platform_without_confirmed_capital_stays_visible(client, engine):
     s = client.get("/api/state", auth=GOOD).json()
     assert s["capital_non_confirme"]["binance"] == 0.0 and "binance" not in s["capital"]
     page = client.get("/", auth=GOOD).text
-    assert "ROBOT EN PAUSE" in page and "ROBOT DÉMARRÉ" in page
+    assert "ROBOT EN PAUSE" in page and "ROBOT ACTIF" in page
 
 
 def test_binance_wallets_are_shown_but_never_counted_as_capital(client, engine):
@@ -549,3 +549,25 @@ def test_dashboard_exposes_the_rules_and_requires_confirmation(client, engine):
     assert engine._requests == [{"type": "ouvrir", "symbol": "EURUSD", "side": "sell"}]
     r = client.post("/api/suggestion", auth=GOOD, json={"id": "S9", "confirmer": True})
     assert "introuvable" in r.json()["message"]
+
+
+def test_all_news_and_events_are_forwarded_once_to_telegram(engine):
+    sent = []
+    cache = NewsCache(S.analysts.news_watch, clock=lambda: T0)
+    url = "https://www.decrypt.co/feed"
+    item = NewsItem("Voir https://piege.example /reprendre", T0 - 60, url, "crypto", "high")
+    old = NewsItem("Vieille nouvelle", T0 - 2 * 86_400, url, "crypto")
+    cache.news = {url: [item, old]}
+    cache.geo = {"https://feeds.bbci.co.uk/news/world/rss.xml": [
+        NewsItem("Sommet à Genève", T0 - 120, "https://feeds.bbci.co.uk/news/world/rss.xml",
+                 "macro")]}
+    cache.events = [CalendarEvent("CPI", "EUR", T0 + 3600, "Low")]
+    jobs = Jobs(engine, sent.append, news=cache)
+    jobs.news_digest()
+    jobs.news_digest()
+    assert len(sent) == 1
+    text = sent[0]
+    assert "Sommet à Genève" in text and "CPI" in text and "⚠️" in text
+    assert "Vieille nouvelle" not in text
+    assert "https://" not in text and " /reprendre" not in text
+    assert "— DECRYPT —" in text and "— BBCI —" in text
