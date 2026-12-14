@@ -78,6 +78,7 @@ class Engine:
         self.wallets: dict[str, dict[str, float]] = {}   # affichage seul (tous portefeuilles)
         self._wallets_ts: dict[str, float] = {}
         self.ticker: dict[str, dict] = {}                # affichage seul (bandeau défilant)
+        self.chart: dict[str, list] = {}                 # affichage seul (graphique en bougies)
         self.breakers = Breakers(settings.risk, journal, clock)   # disjoncteurs (CDC §4)
         # A4 : verrou de l'état de contrôle, modifié aussi par Telegram et le tableau de bord
         self._lock = threading.RLock()
@@ -548,6 +549,9 @@ class Engine:
         """Prix et variation sur 24 bougies d'1 h, pour le bandeau du tableau de bord."""
         if "close" not in df or len(df) < 25:
             return
+        if {"close_ts", "open", "high", "low"} <= set(df):
+            self.chart[symbol] = df[["close_ts", "open", "high", "low",
+                                     "close"]].tail(72).values.tolist()
         price, before = float(df["close"].iloc[-1]), float(df["close"].iloc[-25])
         if math.isfinite(price) and math.isfinite(before) and before > 0:
             self.ticker[symbol] = {"price": price, "change_pct": (price / before - 1) * 100,

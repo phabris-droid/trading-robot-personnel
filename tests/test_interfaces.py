@@ -338,6 +338,16 @@ def test_ticker_lists_markets_with_biggest_rise_first(client, engine):
     assert round(engine.ticker["BTCUSDT"]["change_pct"], 6) == 10.0
 
 
+def test_candles_are_sent_to_the_dashboard(client, engine):
+    import pandas as pd
+
+    df = pd.DataFrame({k: [float(i) for i in range(1, 101)]
+                       for k in ("close_ts", "open", "high", "low", "close")})
+    engine._update_ticker("BTCUSDT", df)
+    bougies = client.get("/api/state", auth=GOOD).json()["bougies"]["BTCUSDT"]
+    assert len(bougies) == 72 and bougies[-1] == [100.0] * 5
+
+
 def test_pause_resume_and_emergency_with_confirmation(client, engine):
     assert client.post("/api/pause", auth=GOOD).json()["statut"] == "en pause"
     assert client.post("/api/reprendre", auth=GOOD).json()["statut"] == "actif"
