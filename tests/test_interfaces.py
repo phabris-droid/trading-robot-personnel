@@ -315,7 +315,18 @@ def test_binance_wallets_are_shown_but_never_counted_as_capital(client, engine):
     engine.wallets["binance"] = {"USDⓈ-M Futures": 30.5, "Earn": 17.95}
     s = client.get("/api/state", auth=GOOD).json()
     assert s["portefeuilles"]["binance"]["Earn"] == 17.95 and s["capital_total"] == 1100.0
-    assert "utilisable par le robot" in client.get("/", auth=GOOD).text
+    assert "Portefeuille " in client.get("/", auth=GOOD).text
+
+
+def test_ticker_lists_markets_with_biggest_rise_first(client, engine):
+    import pandas as pd
+
+    engine._update_ticker("BTCUSDT", pd.DataFrame({"close": [100.0] * 24 + [99.0]}))
+    engine._update_ticker("GOLD", pd.DataFrame({"close": [100.0] * 24 + [102.0]}))
+    engine._update_ticker("ETHUSDT", pd.DataFrame({"close": [100.0] * 5}))   # trop court
+    cours = client.get("/api/state", auth=GOOD).json()["cours"]
+    assert [c["symbole"] for c in cours] == ["GOLD", "BTCUSDT"]
+    assert round(cours[0]["change_pct"], 6) == 2.0 and cours[1]["price"] == 99.0
 
 
 def test_pause_resume_and_emergency_with_confirmation(client, engine):

@@ -265,6 +265,8 @@ def state(_user: str = Depends(require_auth)) -> dict:
         "capital": {k: round(v, 2) for k, v in e.equity.items()},
         "capital_total": round(sum(e.equity.values()), 2),
         "portefeuilles": dict(e.wallets),
+        "cours": sorted(({"symbole": k, **v} for k, v in dict(e.ticker).items()),
+                        key=lambda c: c["change_pct"], reverse=True),   # hausses en tête
         # 14 déc. (propriétaire) : une plateforme sans capital confirmé reste affichée
         "capital_non_confirme": {k: e.unconfirmed_equity.get(k)
                                  for k in e.brokers if k not in e.equity},
