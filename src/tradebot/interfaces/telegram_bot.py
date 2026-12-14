@@ -96,9 +96,9 @@ class Commands:
         elif cmd == "/rapport":
             reply = reports.morning_report(e, self.news, self.ai)
         elif cmd == "/news":
-            reply = reports.news_message(self.news, now)
+            reply = reports.news_message(self.news, now, self.ai)
         elif cmd == "/agenda":
-            reply = reports.agenda_message(self.news, now)
+            reply = reports.agenda_message(self.news, now, ai=self.ai)
         elif cmd == "/audit":
             reply = reports.last_audit(self.audits_dir)
         elif cmd == "/pret":

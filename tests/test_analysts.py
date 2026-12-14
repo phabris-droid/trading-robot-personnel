@@ -677,3 +677,15 @@ def test_source_answering_429_is_left_alone_for_five_minutes():
         now["t"] += 300
         cache.refresh(force=True)
     assert "https://limite.example/rss" in cache.errors
+
+
+def test_titles_are_translated_once_and_kept_if_the_answer_is_wrong():
+    ai, client = _ai('{"titres": ["Bonjour le monde"]}', max_calls_translation_per_day=5)
+    assert ai.translate(["Hello world"]) == ["Bonjour le monde"]
+    assert ai.translate(["Hello world"]) == ["Bonjour le monde"]
+    assert ai.translations.used == 1                       # déjà traduit : pas de nouvel appel
+    assert ai.translate(["Un", "Deux"]) == ["Un", "Deux"]  # nombre différent : original gardé
+
+
+def test_titles_stay_unchanged_without_a_key():
+    assert ClaudeAdvisor(A.ai, "", clock=lambda: T0).translate(["Hello"]) == ["Hello"]

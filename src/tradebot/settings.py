@@ -299,6 +299,7 @@ class AiCfg(Strict):
     min_reject_confidence: float = Field(ge=0.5, le=1)
     max_calls_decisions_per_day: int = Field(ge=0, le=500)
     max_calls_news_per_day: int = Field(ge=0, le=200)
+    max_calls_translation_per_day: int = Field(default=0, ge=0, le=2000)
     timeout_s: float = Field(gt=0, le=60)
 
 

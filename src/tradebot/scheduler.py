@@ -157,7 +157,8 @@ class Jobs:
                     and key not in self._announced:
                 self._announced.add(key)
                 self.notify(f"📅 Annonce majeure dans {int((ev.ts - now) // 60)} min : "
-                            f"{ev.currency} — {ev.title} (entrées bloquées ±30 min)")
+                            f"{ev.currency} — {safe_title(reports.french([ev.title], self.ai)[0])} "
+                            "(entrées bloquées ±30 min)")
         # veille géopolitique : chaque événement confirmé est signalé une fois
         geo_cfg = self.engine.settings.analysts.geopolitics
         for ev in GeoWatch(geo_cfg, self.news).events(now):
@@ -165,7 +166,8 @@ class Jobs:
             if 0 <= now - ev.ts <= geo_cfg.block_hours * 3600 and geo_key not in self._announced:
                 self._announced.add(geo_key)
                 self.notify(f"🌍 Événement géopolitique « {ev.keyword} » ({len(ev.sources)} "
-                            f"sources) : {safe_title(ev.title[:150])} — nouvelles entrées bloquées "
+                            f"sources) : {safe_title(reports.french([ev.title[:150]], self.ai)[0])} — "
+                            "nouvelles entrées bloquées "
                             f"{geo_cfg.block_hours:g} h")
 
     def news_digest(self) -> None:
@@ -189,7 +191,7 @@ class Jobs:
                 events.append(ev)
         if items or events:
             self._digest_started = True
-            self.notify(reports.digest_message(items, events))
+            self.notify(reports.digest_message(items, events, self.ai))
 
     def healthcheck(self) -> None:
         last = self.engine.last_cycle_ts

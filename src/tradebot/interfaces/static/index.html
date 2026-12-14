@@ -44,6 +44,7 @@
   .dot.ok { background: var(--up); box-shadow: 0 0 0 3px rgba(47,191,113,.2); }
   .dot.warn { background: var(--warn); } .dot.bad { background: var(--down); }
   .muted { color: var(--muted); font-size: .85rem; }
+  .compte { color: var(--text); text-decoration: none; cursor: pointer; font-family: inherit; }
   #erreur { flex-basis: 100%; color: var(--down); font-weight: 600; }
   #erreur:empty { display: none; }
 
@@ -82,9 +83,8 @@
   .count { color: var(--muted); font-weight: 500; font-size: .82rem; }
   .scroll { overflow-x: auto; }
 
-  .bas { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .bas { display: grid; gap: 14px; }
   .bas .events { max-height: 360px; }
-  @media (max-width: 860px) { .bas { grid-template-columns: minmax(0, 1fr); } }
 
   /* --- actions ------------------------------------------------------------------------- */
   .actions { display: grid; gap: 8px; }
@@ -170,6 +170,8 @@
   <span class="pill"><span id="statut-dot" class="dot"></span><span id="statut">—</span></span>
   <span class="pill"><span id="cycle-dot" class="dot"></span><span id="cycle" class="num">cycle —</span></span>
   <span id="maj" class="muted num"></span>
+  <a class="pill compte" href="/connexion#mot-de-passe">Mot de passe</a>
+  <button type="button" class="pill compte" id="deconnexion">Déconnexion</button>
   <span id="erreur" role="alert"></span>
 </header>
 
@@ -233,6 +235,15 @@
       </div>
       <p id="info" role="status"></p>
     </section>
+    <section>
+      <h2>Journal
+        <span class="filters" role="group" aria-label="Filtrer le journal">
+          <button data-filtre="tout" aria-pressed="true">Tout</button>
+          <button data-filtre="alertes" aria-pressed="false">Alertes</button>
+        </span>
+      </h2>
+      <ol id="evenements" class="events"></ol>
+    </section>
     <section id="bloc-pause" hidden>
       <h2>Causes de pause</h2>
       <ol id="causes" class="events"></ol>
@@ -248,15 +259,6 @@
     <section>
       <h2>Alertes et analyses</h2>
       <ol id="analyses" class="events"></ol>
-    </section>
-    <section>
-      <h2>Journal
-        <span class="filters" role="group" aria-label="Filtrer le journal">
-          <button data-filtre="tout" aria-pressed="true">Tout</button>
-          <button data-filtre="alertes" aria-pressed="false">Alertes</button>
-        </span>
-      </h2>
-      <ol id="evenements" class="events"></ol>
     </section>
 </div>
 </div>
@@ -492,7 +494,9 @@ function bougies() {
   }
   svg.innerHTML = dessin;
   const fin = vues[vues.length - 1][0];
-  $("bougies-fin").textContent = court ? new Date(fin * 1000).toISOString().slice(11, 19) + " UTC"
+  const dernier = vues[vues.length - 1][4];
+  $("bougies-fin").textContent = court ? "prix " + fmt(dernier, dernier < 10 ? 5 : 2) + " · " +
+      new Date().toISOString().slice(11, 19) + " UTC"
     : "dernière bougie close : " + heure(fin);
 }
 function sensPossibles() {
@@ -504,6 +508,7 @@ function sensPossibles() {
 async function charger() {
   try {
     const r = await fetch("/api/state", {credentials: "same-origin", cache: "no-store"});
+    if (r.status === 401) { location.replace("/connexion"); return; }
     if (!r.ok) throw new Error("HTTP " + r.status);
     const s = await r.json();
     if (Number.isFinite(s.rafraichissement_s) && s.rafraichissement_s >= 2) delaiMs = s.rafraichissement_s * 1000;
@@ -594,6 +599,11 @@ async function action(chemin, corps) {
   charger();
 }
 
+$("deconnexion").onclick = async () => {
+  await fetch("/api/deconnexion", {method: "POST", credentials: "same-origin",
+    headers: {"Content-Type": "application/json"}, body: "{}"});
+  location.replace("/connexion");
+};
 $("autonome").onclick = async () => {
   const actif = $("autonome").getAttribute("aria-pressed") !== "true";
   if (!actif || await confirmer("Mode autonome", "Le robot ouvrira seul des positions avec votre argent réel, sans vous demander.", "Activer", true))

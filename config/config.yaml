@@ -195,6 +195,7 @@ analysts:
     min_reject_confidence: 0.70    # bornes 0,5 – 1 : l'IA ne fait que bloquer
     max_calls_decisions_per_day: 50
     max_calls_news_per_day: 24
+    max_calls_translation_per_day: 400   # titres envoyés sur Telegram, mis en français
     timeout_s: 20                  # sans réponse : les règles décident
 
 engine:
