@@ -326,7 +326,7 @@ def test_forex_weekend_blocks_capital_gold_included_not_crypto():
 
 def test_low_equity_and_24h_drop_block():
     ra = RiskAnalyst(A.risk)
-    assert "capital" in ra.review(_ctx(equity=49.0)).reason
+    assert "capital" in ra.review(_ctx(equity=14.0)).reason
     assert "24 h" in ra.review(_ctx(equity=94.0, equity_24h=[100.0, 99.0])).reason
 
 

@@ -174,7 +174,7 @@ modifier un stop ou bloquer une sortie. Le premier refus arrête la chaîne.
 | Veille marché | annonce majeure à ± 30 min (calendrier JSON public, A9) ; actualité à fort impact de moins de 2 h ; bougie de plus de 3 ATR |
 | **[V3] Veille géopolitique** | sujet sensible (droits de douane, sanctions, embargo, blocus, invasion, guerre, loi martiale, frappes, mobilisation, décret…) repris par au moins 3 sources en 1 h — source officielle comptée double ; blocage de 4 h |
 | Analyste financier | prix à moins de 0,5 ATR d'une résistance ; volatilité au-delà du 97e centile ; contre la tendance de fond en 4 h (A6) ; gain/risque < 1,2 (1,0 en retour à la moyenne) |
-| Analyste des risques | risque ouvert > 5 % de la plateforme (A11) ; plus de 2 positions liées (groupes crypto et dollar, A5) ; 3 pertes de suite sur un marché (24 h) ou 5 au total (12 h) ; forex du vendredi 20 h au dimanche 22 h 15 UTC ; capital < 50 $ ou chute > 5 % en 24 h |
+| Analyste des risques | risque ouvert > 5 % de la plateforme (A11) ; plus de 2 positions liées (groupes crypto et dollar, A5) ; 3 pertes de suite sur un marché (24 h) ou 5 au total (12 h) ; forex du vendredi 20 h au dimanche 22 h 15 UTC ; capital < 15 $ (décision du propriétaire du 14 déc., au lieu de 50 $) ou chute > 5 % en 24 h |
 | IA Claude (Haiku) | rejet avec une confiance ≥ 70 % ; si l'IA ne répond pas, les règles décident |
 
 **[V3] Sources de la veille géopolitique** : Maison-Blanche (actualités et décrets),
