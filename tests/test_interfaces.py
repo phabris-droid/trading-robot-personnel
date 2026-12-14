@@ -361,6 +361,14 @@ def test_five_second_candles_for_crypto_only(client, engine):
     assert client.get("/api/bougies?marche=BTCUSDT").status_code == 401
 
 
+def test_autonomy_needs_auth_and_confirmation(client, engine):
+    assert client.post("/api/autonome", json={"actif": True}).status_code == 401
+    assert client.post("/api/autonome", auth=GOOD, json={"actif": True}).status_code == 400
+    r = client.post("/api/autonome", auth=GOOD, json={"actif": False, "confirmer": True})
+    assert r.status_code == 200 and "MANUEL" in r.json()["message"]
+    assert client.get("/api/state", auth=GOOD).json()["autonome"] is False
+
+
 def test_pause_resume_and_emergency_with_confirmation(client, engine):
     assert client.post("/api/pause", auth=GOOD).json()["statut"] == "en pause"
     assert client.post("/api/reprendre", auth=GOOD).json()["statut"] == "actif"

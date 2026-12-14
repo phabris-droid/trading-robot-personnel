@@ -285,6 +285,7 @@ def state(_user: str = Depends(require_auth)) -> dict:
         "causes": e.pause_causes(),
         "suggestions": e.suggestions(),
         "propositions": e.proposals(),
+        "autonome": e.autonomous(),
         "analyses": e.analyses()[:20],
         "marches": [{"symbole": m.symbol, "sens": list(m.sides)}
                     for m in e.settings.markets if m.enabled],
@@ -361,6 +362,13 @@ def short_candles(marche: str, _user: str = Depends(require_auth)) -> dict:
             raise HTTPException(status_code=502, detail="Binance injoignable") from None
         _short_cache[market.symbol] = cached
     return {"bougies": cached[1]}
+
+
+@app.post("/api/autonome")
+async def autonomy(request: Request, _user: str = Depends(require_auth)) -> dict:
+    """14 déc. : le propriétaire confie ou reprend la main."""
+    body = await _confirmed_body(request)
+    return {"message": _engine().set_autonomous(body.get("actif") is True)}
 
 
 @app.post("/api/proposition")
