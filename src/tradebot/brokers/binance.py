@@ -361,6 +361,14 @@ class BinanceSpot(Broker):
         acc = self._request("GET", self.trading_url, EP_ACCOUNT, signed=True)
         return {b["asset"]: (float(b["free"]), float(b["locked"])) for b in acc["balances"]}
 
+    def wallet_totals(self) -> dict[str, float]:
+        """AFFICHAGE SEUL (propriétaire, 14 déc.) : valeur en USDT de chaque portefeuille
+        (Spot, Earn, Futures…). Jamais utilisée pour le capital, la taille ou les disjoncteurs."""
+        rows = self._request("GET", self.trading_url, "/sapi/v1/asset/wallet/balance",
+                             {"quoteAsset": "USDT"}, signed=True)
+        return {str(w["walletName"]): float(w["balance"]) for w in rows
+                if float(w["balance"]) >= 0.01}
+
     def snapshot_baseline(self) -> dict[str, float]:
         """Relevé des avoirs actuels (personnels). Utiliser ensure_baseline() : le relevé ne
         doit être fait qu'au PREMIER démarrage du mode, puis relu depuis le journal."""

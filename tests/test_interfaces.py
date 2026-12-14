@@ -311,6 +311,13 @@ def test_platform_without_confirmed_capital_stays_visible(client, engine):
     assert "ROBOT EN PAUSE" in page and "ROBOT DÉMARRÉ" in page
 
 
+def test_binance_wallets_are_shown_but_never_counted_as_capital(client, engine):
+    engine.wallets["binance"] = {"USDⓈ-M Futures": 30.5, "Earn": 17.95}
+    s = client.get("/api/state", auth=GOOD).json()
+    assert s["portefeuilles"]["binance"]["Earn"] == 17.95 and s["capital_total"] == 1100.0
+    assert "utilisable par le robot" in client.get("/", auth=GOOD).text
+
+
 def test_pause_resume_and_emergency_with_confirmation(client, engine):
     assert client.post("/api/pause", auth=GOOD).json()["statut"] == "en pause"
     assert client.post("/api/reprendre", auth=GOOD).json()["statut"] == "actif"

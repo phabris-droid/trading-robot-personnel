@@ -18,7 +18,15 @@ from tradebot.engine import Engine
 from tradebot.journal import Journal
 from tradebot.settings import load_settings
 
-SETTINGS = load_settings("config/config.yaml")
+CONFIG = load_settings("config/config.yaml")
+
+
+def _with_validation(on: bool):
+    return CONFIG.model_copy(update={"engine": CONFIG.engine.model_copy(
+        update={"owner_validation": on})})
+
+
+SETTINGS = _with_validation(False)      # ces tests exercent les entrées automatiques
 H = 3600
 
 
@@ -1315,3 +1323,59 @@ def test_forced_open_refuses_a_short_on_binance_spot_and_during_an_emergency(tmp
     assert "inconnu" in eng.request_forced_open("DOGEUSDT", "buy")
     eng.request_emergency_stop("test")
     assert "arrêt d'urgence" in eng.request_forced_open("BTCUSDT", "buy")
+
+
+# --- validation du propriétaire (14 déc.) : rien ne s'ouvre sans son clic ----------------------
+
+def _proposing_engine(tmp_path):
+    broker = FakeBroker(DATA)
+    journal = Journal(tmp_path / "tradebot_demo.db", "demo")
+    eng = Engine(_with_validation(True), journal, connectors={"binance": lambda: broker},
+                 alert=lambda *_: None,
+                 clock=lambda: broker.data["BTCUSDT"]["close_ts"].iloc[broker.i - 1])
+    for _ in range(300):
+        eng.cycle()
+        if eng.proposals():
+            return broker, eng
+        broker.i += 1
+    raise AssertionError("aucune proposition")
+
+
+def test_owner_validation_opens_nothing_without_a_click(tmp_path):
+    broker, eng = _proposing_engine(tmp_path)
+    eng.cycle()
+    assert broker.open_calls == [] and CONFIG.engine.owner_validation is True
+    prop = eng.proposals()[0]
+    assert prop["stop"] < prop["entry"] < prop["target"] and prop["qty"] > 0
+
+
+def test_validated_proposal_opens_once_with_its_stop(tmp_path):
+    broker, eng = _proposing_engine(tmp_path)
+    prop = eng.proposals()[0]
+    eng.validate_proposal(prop["id"])
+    eng.validate_proposal(prop["id"])                   # double clic
+    eng.cycle()
+    eng.cycle()
+    assert len(broker.open_calls) == 1
+    [pos] = broker.pos.values()
+    assert pos["symbol"] == prop["market"] and pos["stop"] == prop["stop"]
+    assert eng.proposals() == [] or eng.proposals()[0]["id"] != prop["id"]
+
+
+def test_proposal_refused_when_paused_ignored_or_expired(tmp_path):
+    broker, eng = _proposing_engine(tmp_path)
+    first = eng.proposals()[0]["id"]
+    eng.validate_proposal(first)
+    eng.pause_entries()
+    eng.cycle()
+    assert broker.open_calls == []                       # en pause : refusée
+    eng.resume_entries()
+    broker, eng = _proposing_engine(tmp_path / "b")
+    pid = eng.proposals()[0]["id"]
+    eng.reject_proposal(pid)
+    assert all(p["id"] != pid for p in eng.proposals())
+    broker, eng = _proposing_engine(tmp_path / "c")
+    pid = eng.proposals()[0]["id"]
+    broker.i += 2                                        # deux bougies plus tard
+    assert "expirée" in eng.validate_proposal(pid)
+    assert broker.open_calls == []

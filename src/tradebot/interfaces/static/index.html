@@ -61,7 +61,7 @@
                  letter-spacing: .06em; }
   .card .value { font-size: 1.55rem; font-weight: 750; margin-top: 4px; white-space: nowrap;
                  overflow: hidden; text-overflow: ellipsis; }
-  .card .sub { color: var(--muted); font-size: .82rem; margin-top: 2px; }
+  .card .sub { color: var(--muted); font-size: .82rem; margin-top: 2px; overflow-wrap: anywhere; }
   .pos { color: var(--up); } .neg { color: var(--down); }
 
   /* --- mise en page -------------------------------------------------------------------- */
@@ -156,6 +156,11 @@
 </header>
 
 <div id="bandeau" role="status" hidden></div>
+
+<section id="bloc-prop" style="margin-top:14px" hidden>
+  <h2>Positions proposées — rien ne s'ouvre sans votre clic</h2>
+  <ol id="propositions" class="events"></ol>
+</section>
 
 <div class="kpis" id="capitaux"></div>
 
@@ -278,6 +283,14 @@ function carte(label, valeur, sous = "", cls = "") {
          (sous ? `<div class="sub">${sous}</div>` : "") + "</div>";
 }
 
+function portefeuille(k, w, robot) {
+  // tout le compte (information) ; le robot n'utilise que le Spot
+  const total = Object.values(w).reduce((a, v) => a + v, 0);
+  const detail = Object.entries(w).map(([n, v]) => `${txt(n)} ${fmt(v)}`).join(" · ");
+  return carte(`Portefeuille ${NOM[k] || k}`, fmt(total),
+    `USDT · ${detail}<br>utilisable par le robot (Spot) : ${fmt(robot)}`);
+}
+
 function courbe(points) {
   const svg = $("courbe");
   if (points.length < 2) {
@@ -366,6 +379,17 @@ function bandeau(s) {
   el.innerHTML = `${txt(titre)}<small>${txt(detail)}</small>`;
   document.title = (cls === "pause" ? "⏸ PAUSE · " : cls ? "■ ARRÊT · " : "▶ ") + (s.mode === "live" ? "RÉEL" : "DÉMO") + " · tradebot";
 }
+function propositions(s) {
+  const props = s.propositions || [];
+  $("bloc-prop").hidden = props.length === 0;
+  $("propositions").innerHTML = props.map((x) => `<li><div class="meta">${sens(x.side)}<b>${txt(x.market)}</b>` +
+    `<span class="muted num">valable jusqu'à ${txt(heure(x.expires))}</span></div>` +
+    `<div class="msg num">quantité ${fmt(x.qty, 6)} · entrée ${fmt(x.entry, 5)} · stop ${fmt(x.stop, 5)} · ` +
+    `objectif ${fmt(x.target, 5)} · perte prévue au stop ≈ ${fmt(x.risk)} $<br>${txt(x.reason)}</div>` +
+    `<button data-prop="${txt(x.id)}" data-choix="ouvrir">Ouvrir la position</button> ` +
+    `<button data-prop="${txt(x.id)}" data-choix="ignorer">Ignorer</button></li>`).join("");
+  if (props.length) document.title = `(${props.length}) À VALIDER · tradebot`;
+}
 function sensPossibles() {
   const m = marches.find((x) => x.symbole === $("f-marche").value);
   $("f-sens").innerHTML = (m ? m.sens : []).map((v) =>
@@ -391,9 +415,11 @@ async function charger() {
     $("erreur").textContent = "";
 
     const p = s.pnl;
-    const cartes = Object.entries(s.capital).map(([k, v]) =>
-      carte(`Capital ${NOM[k] || k}`, fmt(v), depart(v, (s.capital_depart || {})[k], DEVISE[k])));
+    const wallets = s.portefeuilles || {};
+    const cartes = Object.entries(s.capital).map(([k, v]) => wallets[k] ? portefeuille(k, wallets[k], v)
+      : carte(`Capital ${NOM[k] || k}`, fmt(v), depart(v, (s.capital_depart || {})[k], DEVISE[k])));
     for (const [k, v] of Object.entries(s.capital_non_confirme || {})) {
+      if (wallets[k]) { cartes.push(portefeuille(k, wallets[k], v)); continue; }
       cartes.push(carte(`Capital ${NOM[k] || k}`, fmt(v), txt(v === 0 ? `${DEVISE[k] || ""} · aucun fonds disponible`
         : v === null ? "lecture impossible pour le moment" : `${DEVISE[k] || ""} · à confirmer`)));
     }
@@ -418,6 +444,7 @@ async function charger() {
       [3, 4, 5, 6, 7]);
 
     regles(s);
+    propositions(s);
 
     derniersEvenements = s.evenements;
     journal();
@@ -477,6 +504,12 @@ $("ouvrir").onclick = async () => {
   if (!marche || !sens) return;
   if (await confirmer("Ouverture forcée", `Ouvrir ${marche} (${sens === "buy" ? "achat" : "vente"}) malgré la pause ? Les limites (taille, positions, mode) et le stop chez la plateforme s'appliquent ; les analystes avertissent sans bloquer. La pause reste active.`, "Ouvrir"))
     action("/api/ouvrir", {marche, sens, confirmer: true});
+};
+$("propositions").onclick = async (ev) => {
+  const {prop: id, choix} = ev.target.dataset;
+  if (!id) return;
+  if (choix === "ignorer" || await confirmer("Ouvrir " + id, "Cet ordre sera envoyé à la plateforme avec son stop. Confirmer ?", "Ouvrir"))
+    action("/api/proposition", {id, choix, confirmer: true});
 };
 $("suggestions").onclick = async (ev) => {
   const id = ev.target.dataset.sugg;

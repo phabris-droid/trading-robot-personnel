@@ -264,6 +264,7 @@ def state(_user: str = Depends(require_auth)) -> dict:
         "dernier_cycle": e.last_cycle_ts,
         "capital": {k: round(v, 2) for k, v in e.equity.items()},
         "capital_total": round(sum(e.equity.values()), 2),
+        "portefeuilles": dict(e.wallets),
         # 14 déc. (propriétaire) : une plateforme sans capital confirmé reste affichée
         "capital_non_confirme": {k: e.unconfirmed_equity.get(k)
                                  for k in e.brokers if k not in e.equity},
@@ -279,6 +280,7 @@ def state(_user: str = Depends(require_auth)) -> dict:
         # D2 : causes de pause avec origine, suggestions à valider, analyses, marchés ouvrables
         "causes": e.pause_causes(),
         "suggestions": e.suggestions(),
+        "propositions": e.proposals(),
         "analyses": e.analyses()[:20],
         "marches": [{"symbole": m.symbol, "sens": list(m.sides)}
                     for m in e.settings.markets if m.enabled],
@@ -315,6 +317,16 @@ async def forced_open(request: Request, _user: str = Depends(require_auth)) -> d
     body = await _confirmed_body(request)
     return {"message": _engine().request_forced_open(str(body.get("marche", "")),
                                                      str(body.get("sens", "")))}
+
+
+@app.post("/api/proposition")
+async def proposal(request: Request, _user: str = Depends(require_auth)) -> dict:
+    """14 déc. : le propriétaire ouvre ou ignore une position proposée par le robot."""
+    body = await _confirmed_body(request)
+    pid = str(body.get("id", ""))
+    if body.get("choix") == "ignorer":
+        return {"message": _engine().reject_proposal(pid)}
+    return {"message": _engine().validate_proposal(pid)}
 
 
 @app.post("/api/suggestion")

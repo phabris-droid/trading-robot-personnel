@@ -163,6 +163,9 @@ def simulate(settings, data: dict[str, pd.DataFrame], capital: float, db: Path) 
     atr = settings.strategies.atr_period
     analysts = [NewsWatch(a.news_watch, None, atr), FinancialAnalyst(a.financial, atr),
                 RiskAnalyst(a.risk)]
+    # rejeu hors ligne : personne pour valider, les entrées sont automatiques
+    settings = settings.model_copy(update={"engine": settings.engine.model_copy(
+        update={"owner_validation": False})})
     eng = Engine(settings, journal, connectors={"binance": lambda: broker},
                  alert=lambda lvl, msg: alerts.append((lvl, msg)),
                  clock=lambda: now["t"], analysts=analysts, news=None)
