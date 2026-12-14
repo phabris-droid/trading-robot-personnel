@@ -300,6 +300,17 @@ def test_state_requires_auth_and_shows_everything(client, journal, engine):
     assert s["trades"][0]["pnl"] == 2.0 and s["evenements"][0]["message"].startswith("BTCUSDT")
 
 
+def test_platform_without_confirmed_capital_stays_visible(client, engine):
+    """14 déc. : compte réel vide -> la carte Binance disparaissait du tableau de bord."""
+    engine.brokers["binance"] = object()
+    engine.equity.pop("binance", None)
+    engine.unconfirmed_equity["binance"] = 0.0
+    s = client.get("/api/state", auth=GOOD).json()
+    assert s["capital_non_confirme"]["binance"] == 0.0 and "binance" not in s["capital"]
+    page = client.get("/", auth=GOOD).text
+    assert "ROBOT EN PAUSE" in page and "ROBOT DÉMARRÉ" in page
+
+
 def test_pause_resume_and_emergency_with_confirmation(client, engine):
     assert client.post("/api/pause", auth=GOOD).json()["statut"] == "en pause"
     assert client.post("/api/reprendre", auth=GOOD).json()["statut"] == "actif"
