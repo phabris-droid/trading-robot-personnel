@@ -54,7 +54,7 @@
 
   #cours { overflow: hidden; white-space: nowrap; margin-top: 12px; padding: 10px 0;
            background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
-  #cours .piste { display: inline-flex; animation: defile 30s linear infinite; }
+  #cours .piste { display: inline-flex; animation: defile 90s linear infinite; }
   #cours:hover .piste { animation-play-state: paused; }
   #cours span.valeur { padding: 0 22px; font-weight: 700; }
   #cours b { margin-right: 8px; }
@@ -98,6 +98,11 @@
   #courbe { width: 100%; height: 220px; display: block; }
   .chart-legend { display: flex; justify-content: space-between; color: var(--muted);
                   font-size: .8rem; margin-top: 6px; }
+
+  #sans-capital { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
+  #sans-capital[hidden] { display: none; }
+  #sans-capital > b { flex-basis: 100%; color: var(--warn); }
+  #sans-capital ol { margin: 0; padding-left: 20px; }
 
   /* --- tableaux ------------------------------------------------------------------------ */
   table { width: 100%; border-collapse: collapse; font-size: .88rem; }
@@ -182,6 +187,13 @@
         <svg id="courbe" viewBox="0 0 600 220" preserveAspectRatio="none" role="img"
              aria-label="Courbe du capital sur 7 jours"></svg>
         <div class="chart-legend num"><span id="courbe-debut"></span><span id="courbe-fin"></span></div>
+      </div>
+      <div id="sans-capital" role="alert" hidden>
+        <b>⚠ Argent disponible pour trader : 0,00</b>
+        <ol>
+          <li>Binance → Portefeuille → Transférer : de Futures (et Earn) vers <b>Spot</b></li>
+          <li>Binance → Gestion API : limiter l'IP à 213.156.135.38, cocher <b>Trading Spot</b></li>
+        </ol>
       </div>
     </section>
     <section>
@@ -296,8 +308,15 @@ function portefeuille(k, w) {
   return carte(`Portefeuille ${NOM[k] || k}`, fmt(total));
 }
 
-function courbe(points) {
+function courbe(points, total) {
   const svg = $("courbe");
+  $("sans-capital").hidden = total > 0;
+  if (total <= 0) {                                  // aucun argent utilisable : ligne à zéro
+    svg.innerHTML = '<line x1="5" x2="595" y1="190" y2="190" stroke="#e8a33d" stroke-width="2.5" vector-effect="non-scaling-stroke"/>' +
+      '<text x="300" y="110" text-anchor="middle" fill="currentColor" opacity=".7" font-size="18">Capital disponible : 0,00</text>';
+    $("courbe-debut").textContent = ""; $("courbe-fin").textContent = "";
+    return;
+  }
   if (points.length < 2) {
     svg.innerHTML = '<text x="300" y="115" text-anchor="middle" fill="currentColor" opacity=".5" font-size="14">pas encore assez de points</text>';
     $("courbe-debut").textContent = ""; $("courbe-fin").textContent = "";
@@ -408,7 +427,8 @@ function cours(s) {
   }).join("");
   // deux copies identiques, chacune plus large que l'écran : défilement sans coupure
   const moitie = une.repeat(Math.max(1, Math.ceil(8 / (liste.length || 1))));
-  $("cours").innerHTML = `<div class="piste">${moitie}${moitie}</div>`;
+  // le défilement reprend où il en était au lieu de repartir au début à chaque mise à jour
+  $("cours").innerHTML = `<div class="piste" style="animation-delay:-${(Date.now() / 1000) % 90}s">${moitie}${moitie}</div>`;
 }
 function sensPossibles() {
   const m = marches.find((x) => x.symbole === $("f-marche").value);
@@ -449,7 +469,7 @@ async function charger() {
     cartes.push(carte("Positions", String(s.positions.length)));
     $("capitaux").innerHTML = cartes.join("");
 
-    courbe(s.courbe);
+    courbe(s.courbe, s.capital_total);
     $("nb-positions").textContent = s.positions.length ? `${s.positions.length} ouverte(s)` : "";
     table($("positions"), ["Marché", "Sens", "Quantité", "Entrée", "Stop", "Objectif", "Plateforme"],
       s.positions.map((x) => [`<b>${txt(x.market)}</b>`, sens(x.side), fmt(x.qty, 6), fmt(x.entry, 5),
