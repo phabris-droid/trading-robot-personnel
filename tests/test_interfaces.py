@@ -348,6 +348,19 @@ def test_candles_are_sent_to_the_dashboard(client, engine):
     assert len(bougies) == 72 and bougies[-1] == [100.0] * 5
 
 
+def test_five_second_candles_for_crypto_only(client, engine):
+    rows = [[t * 1000, str(t), str(t + 2), str(t - 1), str(t + 1), "1"] for t in range(10, 20)]
+    assert dashboard.five_second_candles(rows) == [[15, 10.0, 16.0, 9.0, 15.0],
+                                                   [20, 15.0, 21.0, 14.0, 20.0]]
+    dashboard._short_cache.clear()
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get(url__regex=r".*/api/v3/klines.*").mock(return_value=httpx.Response(200, json=rows))
+        r = client.get("/api/bougies?marche=BTCUSDT", auth=GOOD)
+    assert r.status_code == 200 and len(r.json()["bougies"]) == 2
+    assert client.get("/api/bougies?marche=GOLD", auth=GOOD).status_code == 404
+    assert client.get("/api/bougies?marche=BTCUSDT").status_code == 401
+
+
 def test_pause_resume_and_emergency_with_confirmation(client, engine):
     assert client.post("/api/pause", auth=GOOD).json()["statut"] == "en pause"
     assert client.post("/api/reprendre", auth=GOOD).json()["statut"] == "actif"

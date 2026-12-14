@@ -197,7 +197,7 @@
       </div>
     </section>
     <section>
-      <h2>Bougies 1 h <select id="g-marche" aria-label="Marché du graphique"></select></h2>
+      <h2><span id="g-titre">Bougies</span> <select id="g-marche" aria-label="Marché du graphique"></select></h2>
       <svg id="bougies" viewBox="0 0 600 240" preserveAspectRatio="none" role="img"
            aria-label="Graphique en bougies" style="width:100%;height:260px;display:block"></svg>
       <div class="chart-legend num"><span><span style="color:#f0b90b">― MM 7</span>
@@ -415,7 +415,8 @@ function propositions(s) {
   $("propositions").innerHTML = props.map((x) => `<li><div class="meta">${sens(x.side)}<b>${txt(x.market)}</b>` +
     `<span class="muted num">valable jusqu'à ${txt(heure(x.expires))}</span></div>` +
     `<div class="msg num">quantité ${fmt(x.qty, 6)} · entrée ${fmt(x.entry, 5)} · stop ${fmt(x.stop, 5)} · ` +
-    `objectif ${fmt(x.target, 5)} · perte prévue au stop ≈ ${fmt(x.risk)} $<br>${txt(x.reason)}</div>` +
+    `objectif ${fmt(x.target, 5)} · perte prévue au stop ≈ ${fmt(x.risk)} $<br>${txt(x.reason)}` +
+    (x.warning ? `<br><span class="chip warning">⚠ ${txt(x.warning)} : perdante sur 12 mois</span>` : "") + `</div>` +
     `<button data-prop="${txt(x.id)}" data-choix="ouvrir">Ouvrir la position</button> ` +
     `<button data-prop="${txt(x.id)}" data-choix="ignorer">Ignorer</button></li>`).join("");
   if (props.length) document.title = `(${props.length}) À VALIDER · tradebot`;
@@ -438,6 +439,19 @@ function cours(s) {
   $("cours").innerHTML = `<div class="piste" style="animation-delay:-${(Date.now() / 1000) % 90}s">${moitie}${moitie}</div>`;
 }
 let donneesBougies = {};
+const courtes = {};                       // bougies 5 s par crypto (affichage seul)
+const estCrypto = (n) => n.endsWith("USDT");
+async function rafraichirCourtes() {
+  const n = $("g-marche").value;
+  if (!n || !estCrypto(n)) return;
+  try {
+    const r = await fetch("/api/bougies?marche=" + encodeURIComponent(n), {credentials: "same-origin", cache: "no-store"});
+    if (!r.ok) return;
+    courtes[n] = (await r.json()).bougies;
+    bougies();
+  } catch (e) { /* nouvel essai dans 5 s */ }
+}
+setInterval(rafraichirCourtes, 5000);
 function bougies() {
   const choix = $("g-marche"), noms = Object.keys(donneesBougies);
   if (noms.join() !== [...choix.options].map((o) => o.value).join()) {
@@ -445,7 +459,9 @@ function bougies() {
     choix.innerHTML = noms.map((n) => `<option>${txt(n)}</option>`).join("");
     if (noms.includes(avant)) choix.value = avant;
   }
-  const tout = donneesBougies[choix.value] || [], svg = $("bougies");
+  const court = estCrypto(choix.value);
+  $("g-titre").textContent = court ? "Bougies 5 s" : "Bougies 1 h";
+  const tout = (court ? courtes[choix.value] : donneesBougies[choix.value]) || [], svg = $("bougies");
   if (!tout.length) { svg.innerHTML = ""; $("bougies-fin").textContent = ""; return; }
   const vues = tout.slice(-48), debut = tout.length - vues.length;
   const bas = Math.min(...vues.map((b) => b[3])), haut = Math.max(...vues.map((b) => b[2]));
@@ -471,7 +487,9 @@ function bougies() {
     dessin += `<text x="598" y="${Math.max(10, y(v) + 3)}" text-anchor="end" fill="currentColor" opacity=".55" font-size="10">${fmt(v, v < 10 ? 5 : 2)}</text>`;
   }
   svg.innerHTML = dessin;
-  $("bougies-fin").textContent = "dernière bougie close : " + heure(vues[vues.length - 1][0]);
+  const fin = vues[vues.length - 1][0];
+  $("bougies-fin").textContent = court ? new Date(fin * 1000).toISOString().slice(11, 19) + " UTC"
+    : "dernière bougie close : " + heure(fin);
 }
 function sensPossibles() {
   const m = marches.find((x) => x.symbole === $("f-marche").value);
@@ -584,7 +602,7 @@ $("urgence").onclick = async () => {
     action("/api/urgence", {confirmer: true});
 };
 $("f-marche").onchange = sensPossibles;
-$("g-marche").onchange = bougies;
+$("g-marche").onchange = () => { bougies(); rafraichirCourtes(); };
 $("ouvrir").onclick = async () => {
   const marche = $("f-marche").value, sens = $("f-sens").value;
   if (!marche || !sens) return;

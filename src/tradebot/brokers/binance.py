@@ -179,6 +179,7 @@ class BinanceSpot(Broker):
         if not api_key or not api_secret:
             raise BrokerError("clés API Binance absentes")
         self.symbols: list[str] = list(symbols or [])   # marchés configurés (capital)
+        self.ignored_balance_max = Decimal("0.5")       # USDT, voir _is_dust
         self._key = api_key
         self._secret = api_secret.encode()
         self.trading_url = trading_url.rstrip("/")
@@ -206,8 +207,10 @@ class BinanceSpot(Broker):
         cfg = settings.platforms.binance
         url = cfg.trading_url_live if settings.mode == "live" else cfg.trading_url_demo
         symbols = [m.symbol for m in settings.markets if m.platform == "binance" and m.enabled]
-        return cls(env.get("BINANCE_API_KEY", ""), env.get("BINANCE_API_SECRET", ""), url,
-                   cfg.market_data_url, cfg.stop_limit_offset_pct, symbols=symbols, **kw)
+        broker = cls(env.get("BINANCE_API_KEY", ""), env.get("BINANCE_API_SECRET", ""), url,
+                     cfg.market_data_url, cfg.stop_limit_offset_pct, symbols=symbols, **kw)
+        broker.ignored_balance_max = Decimal(str(settings.engine.ignored_balance_max_usdt))
+        return broker
 
     # --- transport --------------------------------------------------------------------------
 
@@ -424,13 +427,22 @@ class BinanceSpot(Broker):
         return out
 
     def _is_dust(self, asset: str, extra: Decimal) -> bool:
-        """R06 : reste de frais (sous la quantité minimale échangeable du marché) : jamais un
-        « avoir inexpliqué » qui mettrait la plateforme en pause à chaque trade."""
+        """R06 : reste de frais ou petit solde qu'un ordre du robot ne peut pas avoir créé :
+        jamais un « avoir inexpliqué » qui mettrait la plateforme en pause.
+        14 déc. (propriétaire) : un montant d'au plus ignored_balance_max_usdt, ou un actif
+        que le robot n'achète pas, ne bloque plus. Cotation illisible : prudence, on signale."""
         for symbol in self.symbols:
             f = self.filters(symbol)
-            if f.base_asset == asset:
-                return extra < f.min_qty
-        return False
+            if f.base_asset != asset:
+                continue
+            if extra < f.min_qty:
+                return True
+            try:
+                bid, _ask = self.quote(symbol)
+            except BrokerError:
+                return False
+            return extra * Decimal(str(bid)) <= self.ignored_balance_max
+        return True
 
     def quote_assets(self) -> set[str]:
         """Devises de cotation (quoteAsset) des marchés configurés et des positions suivies."""

@@ -23,6 +23,7 @@ from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
@@ -320,6 +321,46 @@ async def forced_open(request: Request, _user: str = Depends(require_auth)) -> d
     body = await _confirmed_body(request)
     return {"message": _engine().request_forced_open(str(body.get("marche", "")),
                                                      str(body.get("sens", "")))}
+
+
+_short_cache: dict[str, tuple[float, list]] = {}
+
+
+def five_second_candles(rows: list) -> list:
+    """Bougies de 5 s à partir des bougies Binance de 1 s : [fin, ouv, haut, bas, clôture]."""
+    out: dict[int, list] = {}
+    for r in rows:
+        end = (int(r[0]) // 5000 + 1) * 5
+        o, h, low, c = (float(v) for v in r[1:5])
+        if end not in out:
+            out[end] = [end, o, h, low, c]
+        else:
+            bar = out[end]
+            bar[2], bar[3], bar[4] = max(bar[2], h), min(bar[3], low), c
+    return [out[k] for k in sorted(out)]
+
+
+@app.get("/api/bougies")
+def short_candles(marche: str, _user: str = Depends(require_auth)) -> dict:
+    """14 déc. (propriétaire) : graphique en 5 s, AFFICHAGE SEUL (les décisions restent en 1 h).
+    Cryptos seulement : Capital.com ne fournit rien sous la minute."""
+    e = _engine()
+    market = next((m for m in e.settings.markets
+                   if m.symbol == marche and m.platform == "binance" and m.enabled), None)
+    if market is None:
+        raise HTTPException(status_code=404, detail="pas de bougies 5 s pour ce marché")
+    cached = _short_cache.get(market.symbol)
+    if cached is None or time.monotonic() - cached[0] >= 4:
+        try:
+            r = httpx.get(f"{e.settings.platforms.binance.market_data_url.rstrip('/')}"
+                          "/api/v3/klines", timeout=8,
+                          params={"symbol": market.symbol, "interval": "1s", "limit": 400})
+            r.raise_for_status()
+            cached = (time.monotonic(), five_second_candles(r.json())[-72:])
+        except (httpx.HTTPError, ValueError, TypeError, IndexError):
+            raise HTTPException(status_code=502, detail="Binance injoignable") from None
+        _short_cache[market.symbol] = cached
+    return {"bougies": cached[1]}
 
 
 @app.post("/api/proposition")

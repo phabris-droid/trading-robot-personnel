@@ -653,7 +653,7 @@ class Engine:
             prop = {"id": f"P{number}", "market": market.symbol, "platform": market.platform,
                     "side": sig.side, "entry": sig.entry, "stop": sig.stop, "target": sig.target,
                     "qty": qty, "risk": abs(sig.entry - sig.stop) * qty, "reason": sig.reason,
-                    "candle_ts": candle_ts,
+                    "candle_ts": candle_ts, "warning": self._validation_warning(market.symbol),
                     "expires": candle_ts + self.settings.engine.proposal_valid_minutes * 60}
             # une seule proposition par marché : la plus récente
             self.control["proposals"] = [p for p in self.control["proposals"]
@@ -664,7 +664,10 @@ class Engine:
         self.alert("warning", f"{market.symbol} : PROPOSITION {prop['id']} — "
                               f"{'achat' if sig.side == 'buy' else 'vente'} {qty:g} vers "
                               f"{sig.entry:.6g}, stop {sig.stop:.6g}, objectif {sig.target:.6g} "
-                              f"({sig.reason}). Rien n'est ouvert sans votre validation "
+                              f"({sig.reason}). "
+                              + (f"ATTENTION, {prop['warning']} (stratégie non rentable "
+                                 "sur 12 mois). " if prop["warning"] else "")
+                              + f"Rien n'est ouvert sans votre validation "
                               f"(tableau de bord ou /valider {prop['id']}).")
 
     def proposals(self) -> list[dict]:
@@ -741,14 +744,21 @@ class Engine:
             return self.now()
         return value if math.isfinite(value) and value > 0 else self.now()
 
+    def _validation_warning(self, symbol: str) -> str:
+        """En réel : texte si le marché n'a pas passé la validation sur 12 mois, sinon ""."""
+        if self.settings.mode != "live":
+            return ""
+        verdict = (load_verdicts(self.validation_path) or {}).get(symbol, "absente")
+        return "" if verdict == "OK" else f"validation historique : {verdict}"
+
     def _engine_checks(self, symbol: str, platform: str, forced: bool = False) -> str | None:
         # garde-fou de rentabilité (2026-11-10) : en RÉEL, seul un marché validé « OK »
         # (rentable sur 12 mois, frais compris) est tradé ; en démo, tout continue
-        if self.settings.mode == "live":
-            verdicts = load_verdicts(self.validation_path)
-            if verdicts is None or verdicts.get(symbol) != "OK":
-                return (f"marché non validé en mode réel (validation historique : "
-                        f"{(verdicts or {}).get(symbol, 'absente')})")
+        # 14 déc. (propriétaire) : quand il valide chaque position lui-même, le verdict ne
+        # bloque plus, il est AFFICHÉ sur la proposition
+        warning = self._validation_warning(symbol)
+        if warning and not self.settings.engine.owner_validation:
+            return f"marché non validé en mode réel ({warning})"
         # T8 : capital non confirmé récemment (lecture en panne ou « à confirmer ») : les
         # disjoncteurs ne sont plus mesurés -> aucune entrée
         seen = self._equity_ts.get(platform)
@@ -1367,7 +1377,9 @@ class Engine:
         if result.status == "opened":
             self.alert("warning", f"{symbol} : OUVERTURE FORCÉE — {qty:g} à {entry:.6g}, stop "
                                   f"{sig.stop:.6g} chez la plateforme, objectif {sig.target:.6g}"
-                                  f"{note}. La pause reste active pour les autres entrées.")
+                                  f"{note}. La pause reste active pour les autres entrées."
+                                  + (f" ATTENTION, {self._validation_warning(symbol)}."
+                                     if self._validation_warning(symbol) else ""))
         elif result.status == "unprotected":
             self._pause(symbol, f"position {result.position_id} à vérifier ({result.reason})")
         else:
