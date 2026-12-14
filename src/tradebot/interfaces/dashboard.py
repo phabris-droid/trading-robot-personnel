@@ -351,7 +351,7 @@ def short_candles(marche: str, _user: str = Depends(require_auth)) -> dict:
     if market is None:
         raise HTTPException(status_code=404, detail="pas de bougies 5 s pour ce marché")
     cached = _short_cache.get(market.symbol)
-    if cached is None or time.monotonic() - cached[0] >= 4:
+    if cached is None or time.monotonic() - cached[0] >= 0.9:
         try:
             r = httpx.get(f"{e.settings.platforms.binance.market_data_url.rstrip('/')}"
                           "/api/v3/klines", timeout=8,

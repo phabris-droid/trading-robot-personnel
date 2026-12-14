@@ -242,6 +242,7 @@ class NewsWatchCfg(Strict):
     feeds: list[str] = Field(min_length=1, max_length=30)
     calendar_url: str = Field(pattern=HTTPS_URL)            # A9 : flux JSON public
     refresh_minutes: int = Field(ge=1, le=1440)
+    telegram_all_news: bool = False
     announcement_impacts: list[Literal["High", "Medium", "Low"]] = Field(min_length=1)
     high_impact_keywords: list[Annotated[str, Field(min_length=3)]] = Field(min_length=1,
                                                                        max_length=200)

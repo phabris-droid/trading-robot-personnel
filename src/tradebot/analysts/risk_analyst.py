@@ -2,7 +2,7 @@
 
 Bloque une entrée si :
 - forex (Capital.com, or compris — A4) entre le vendredi 20 h et le dimanche 22 h 15 UTC ;
-- capital de la plateforme < 50 $ ou chute de plus de 5 % sur 24 h ;
+- capital de la plateforme < 15 $ ou chute de plus de 5 % sur 24 h ;
 - risque ouvert de la plateforme + risque du candidat > 5 % de son capital (A11) ;
 - plus de 2 positions liées : déjà 2 positions ouvertes dans le groupe du marché (A5 :
   groupe crypto, groupe dollar) ;

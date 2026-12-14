@@ -1425,7 +1425,7 @@ def test_autonomy_is_kept_after_restart_and_cut_by_emergency_stop(tmp_path):
     assert "refusé" in again.set_autonomous(True)
 
 
-def test_autonomous_robot_never_trades_an_unvalidated_market_in_live(tmp_path):
+def test_autonomous_robot_opens_every_market_with_its_stop_in_live(tmp_path):
     live = _with_validation(True).model_copy(update={"mode": "live"})
     broker = FakeBroker(DATA)
     journal = Journal(tmp_path / "tradebot_live.db", "live")
@@ -1433,8 +1433,11 @@ def test_autonomous_robot_never_trades_an_unvalidated_market_in_live(tmp_path):
                  clock=lambda: broker.data["BTCUSDT"]["close_ts"].iloc[broker.i - 1])
     eng.validation_path = tmp_path / "absent.json"
     eng.set_autonomous(True)
-    for _ in range(120):
+    for _ in range(300):
         eng.cycle()
+        if broker.open_calls:
+            break
         broker.i += 1
-    assert broker.open_calls == []
-
+    # décision du propriétaire (14 déc.) : en autonomie, la validation ne bloque plus
+    assert broker.open_calls and eng.proposals() == []
+    assert all(pos["stop"] > 0 for pos in broker.pos.values())

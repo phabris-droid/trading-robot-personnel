@@ -77,7 +77,7 @@ Légende : ✅ développé et testé · ⚠️ développé autrement (décision 
   gain/risque < 1,2 (1,0 retour à la moyenne).
 - Analyste des risques : risque ouvert > 5 % par plateforme (A11), 2 positions liées
   (groupes crypto et dollar, A5), 3 pertes / 24 h, 5 pertes / 12 h, week-end forex, capital
-  < 50 $, chute > 5 % / 24 h.
+  < 15 $ (propriétaire, 14 déc.), chute > 5 % / 24 h.
 - IA Claude (Haiku) : rejet seulement si confiance ≥ 0,70 ; budgets 50 et 24 par jour,
   séparés et conservés au redémarrage ; titres transmis comme données ; l'IA peut seulement
   relever un impact ; sans clé, calculs seuls.

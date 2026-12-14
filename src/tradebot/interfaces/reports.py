@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from tradebot import stats
-from tradebot.analysts.geopolitics import safe_title
+from tradebot.analysts.geopolitics import organisation, safe_title
 from tradebot.risk.breakers import utc_midnight
 
 DAY = 86_400
@@ -127,6 +127,35 @@ def agenda_message(news, now: float, impacts=("High",)) -> str:
     if not events:
         return "Aucune annonce majeure dans les 24 h."
     return "\n".join(f"{_fmt_ts(e.ts)} {e.currency} — {safe_title(e.title)}" for e in events)
+
+
+_SUFFIXES = {"co", "com", "org", "net", "uk", "gov", "eu", "europa"}
+
+
+def source_name(url: str) -> str:
+    """Nom court d'une source, sans adresse (Telegram rendrait un nom de site cliquable)."""
+    labels = [p for p in organisation(url).split(".") if p not in _SUFFIXES]
+    return (labels[-1] if labels else "source").upper()
+
+
+def digest_message(items, events) -> str:
+    """Toutes les nouvelles informations : titres groupés par source, puis annonces du
+    calendrier. Les titres externes sont neutralisés (liens, /commandes)."""
+    parts = [f"🗞 Nouvelles informations ({len(items) + len(events)})"]
+    by_source: dict[str, list] = {}
+    for item in items:
+        by_source.setdefault(source_name(item.source), []).append(item)
+    for name, group in by_source.items():
+        lines = [f"— {name} —"]
+        lines += [f"{'⚠️ ' if i.impact == 'high' else ''}{_fmt_ts(i.published_ts)} — "
+                  f"{safe_title(i.title)}" for i in sorted(group, key=lambda i: i.published_ts)]
+        parts.append("\n".join(lines))
+    if events:
+        lines = ["📅 Calendrier (24 h)"]
+        lines += [f"{_fmt_ts(e.ts)} {e.currency} [{e.impact}] — {safe_title(e.title)}"
+                  for e in sorted(events, key=lambda e: e.ts)]
+        parts.append("\n".join(lines))
+    return "\n\n".join(parts)
 
 
 def morning_report(engine, news=None, ai=None) -> str:

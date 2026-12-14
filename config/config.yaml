@@ -90,13 +90,14 @@ analysts:
     feed_max_bytes: 2097152        # CDC §8 : 2 Mo maximum
     feed_timeout_s: 20             # CDC §8 : 20 s maximum
     feeds:
-      - https://www.coindesk.com/arc/outboundfeeds/rss/
+      - https://decrypt.co/feed      # remplace CoinDesk, qui refuse les robots (14 déc.)
       - https://cointelegraph.com/rss
       - https://www.federalreserve.gov/feeds/press_all.xml
       - https://www.ecb.europa.eu/rss/press.html
       - https://www.fxstreet.com/rss/news
     calendar_url: https://nfs.faireconomy.media/ff_calendar_thisweek.json   # A9 (non officiel)
-    refresh_minutes: 15            # flux et calendrier relus au plus toutes les 15 min
+    refresh_minutes: 5             # flux relus toutes les 5 min (calendrier : 15 min)
+    telegram_all_news: true        # chaque nouveau titre et annonce est envoyé sur Telegram
     announcement_impacts: [High]   # annonces « majeures » du calendrier
     crypto_announcement_currencies: [USD]   # A9 : annonces qui bloquent cryptos et or
     high_impact_keywords:          # titre contenant l'un de ces mots = actualité à fort impact
@@ -132,8 +133,7 @@ analysts:
     loss_streak_market_pause_h: 24
     loss_streak_total: 5
     loss_streak_total_pause_h: 12
-    min_equity: 50                 # CDC §5 (analyste des risques). Recoupe en partie le
-                                   # drawdown 10 % des disjoncteurs : garde séparée, conservée
+    min_equity: 15                 # 15 $ (propriétaire, 14 déc. ; le CDC §5 disait 50 $)
     max_equity_drop_24h_pct: 5.0
     forex_weekend_start_utc: "fri 20:00"   # forex fermé du vendredi 20 h…
     forex_weekend_end_utc: "sun 22:15"     # …au dimanche 22 h 15 UTC (or compris, A4)

@@ -67,7 +67,8 @@ def is_crypto(symbol: str) -> bool:
 
 
 def feed_category(url: str) -> str:
-    return "crypto" if ("coin" in url.lower() or "crypto" in url.lower()) else "macro"
+    low = url.lower()
+    return "crypto" if any(k in low for k in ("coin", "crypto", "decrypt")) else "macro"
 
 
 # certains sites (CNBC) refusent le nom par défaut de httpx (403, mesuré le 18 nov.) ;
@@ -114,6 +115,16 @@ STALE_REFRESHES = 3              # S3 : calendrier périmé après 3 rafraîchis
 # et une alerte seulement après ALERT_AFTER_FAILURES rafraîchissements manqués d'affilée
 FEED_RETRY_PAUSE_S = 2.0
 ALERT_AFTER_FAILURES = 2
+# un site qui répond « 429 trop de demandes » est laissé 5 minutes (maximum voulu par le
+# propriétaire, 14 déc.) ; signalé seulement après 3 refus d'affilée
+THROTTLE_PAUSE_S = 300.0
+THROTTLE_ALERT_AFTER = 3
+# le calendrier change peu et son site limite les demandes : relu au plus toutes les 15 min
+CALENDAR_EVERY_S = 900.0
+
+
+def is_throttled(exc: Exception) -> bool:
+    return isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 429
 
 
 def _check_public_https(url: str) -> None:
@@ -186,7 +197,10 @@ class NewsCache:
         self.errors: dict[str, str] = {}
         self.failures: dict[str, int] = {}     # rafraîchissements manqués d'affilée par source
         self._sleep = sleep
+        self.retry_at: dict[str, float] = {}   # sources en pause après un 429
+        self.throttled: dict[str, int] = {}    # refus 429 d'affilée par source
         self._last_refresh = float("-inf")
+        self._calendar_read = False
         self._worker: threading.Thread | None = None
         # S3 : dernière lecture réussie du calendrier ; trop ancienne (source en panne, fil de
         # veille figé) -> la veille lève une erreur : bloquante en réel, signalée en démo
@@ -226,31 +240,23 @@ class NewsCache:
         errors = dict(self.errors)
         events = self.events
         for url in self.cfg.feeds:
+            self._read_feed(url, self.cfg.high_impact_keywords, news, errors)
+        if self._calendar_due():
             try:
-                raw = self._fetch(url)
-                news[url] = parse_feed(raw, url, self.cfg.high_impact_keywords)
-                errors.pop(url, None)
+                raw = self._fetch(self.cfg.calendar_url)
+                events = parse_calendar(raw)
+                errors.pop("calendrier", None)
+                self.calendar_ok_ts = self._clock()
+                self._calendar_read = True
             except Exception as exc:  # noqa: BLE001
-                errors[url] = f"{type(exc).__name__}: {exc}"
-        try:
-            raw = self._fetch(self.cfg.calendar_url)
-            events = parse_calendar(raw)
-            errors.pop("calendrier", None)
-            self.calendar_ok_ts = self._clock()
-        except Exception as exc:  # noqa: BLE001
-            errors["calendrier"] = f"{type(exc).__name__}: {exc}"
+                errors["calendrier"] = f"{type(exc).__name__}: {exc}"
+                self._calendar_read = False
         geo = dict(self.geo)
         if self.geo_cfg is not None and self.geo_cfg.enabled:
             feeds = list(self.geo_cfg.official_feeds) + list(self.geo_cfg.media_feeds)
             ok = False
             for url in feeds:
-                try:
-                    raw = self._fetch(url)
-                    geo[url] = parse_feed(raw, url, list(self.geo_cfg.keywords))
-                    errors.pop(url, None)
-                    ok = True
-                except Exception as exc:  # noqa: BLE001
-                    errors[url] = f"{type(exc).__name__}: {exc}"
+                ok = self._read_feed(url, list(self.geo_cfg.keywords), geo, errors) or ok
             if ok or not feeds:
                 self.geo_ok_ts = self._clock()
         self.geo = geo
@@ -260,13 +266,38 @@ class NewsCache:
         self.failures = {k: self.failures.get(k, 0) + 1 for k in errors}
         self.news, self.events, self.errors = news, events, errors
 
+    def _read_feed(self, url: str, keywords: list[str], store: dict[str, list[NewsItem]],
+                   errors: dict[str, str]) -> bool:
+        """Lit un flux dans `store` ; en cas d'échec ses dernières nouvelles sont gardées."""
+        if self._clock() < self.retry_at.get(url, 0.0):
+            return False
+        try:
+            store[url] = parse_feed(self._fetch(url), url, keywords)
+        except Exception as exc:  # noqa: BLE001
+            if is_throttled(exc):
+                self.retry_at[url] = self._clock() + THROTTLE_PAUSE_S
+                self.throttled[url] = self.throttled.get(url, 0) + 1
+                if self.throttled[url] < THROTTLE_ALERT_AFTER:
+                    errors.pop(url, None)
+                    return False
+            errors[url] = f"{type(exc).__name__}: {exc}"
+            return False
+        errors.pop(url, None)
+        self.throttled.pop(url, None)
+        return True
+
+    def _calendar_due(self) -> bool:
+        return (not self._calendar_read
+                or self._clock() - self.calendar_ok_ts >= CALENDAR_EVERY_S)
+
     def geo_stale_for(self, now: float) -> float:
         """Veille géopolitique : secondes au-delà de 3 rafraîchissements sans aucune source."""
         return max(0.0, now - self.geo_ok_ts - STALE_REFRESHES * self.cfg.refresh_minutes * 60)
 
     def stale_for(self, now: float) -> float:
         """Secondes au-delà du délai toléré (3 rafraîchissements) ; 0 si à jour."""
-        return max(0.0, now - self.calendar_ok_ts - STALE_REFRESHES * self.cfg.refresh_minutes * 60)
+        every = max(self.cfg.refresh_minutes * 60, CALENDAR_EVERY_S)
+        return max(0.0, now - self.calendar_ok_ts - STALE_REFRESHES * every)
 
     def _raise_impacts(self, news: dict[str, list[NewsItem]]) -> dict[str, list[NewsItem]]:
         """L'IA ne peut que RELEVER un impact (normal -> high), jamais l'abaisser."""

@@ -326,7 +326,7 @@ def test_forex_weekend_blocks_capital_gold_included_not_crypto():
 
 def test_low_equity_and_24h_drop_block():
     ra = RiskAnalyst(A.risk)
-    assert "capital" in ra.review(_ctx(equity=49.0)).reason
+    assert "capital" in ra.review(_ctx(equity=14.0)).reason
     assert "24 h" in ra.review(_ctx(equity=94.0, equity_24h=[100.0, 99.0])).reason
 
 
@@ -430,7 +430,7 @@ def test_frozen_calendar_raises_so_live_blocks():
     cache = NewsCache(A.news_watch, clock=lambda: now["t"])
     watch = NewsWatch(A.news_watch, cache)
     assert watch.review(_ctx()).blocked is False
-    late = T0 + 4 * A.news_watch.refresh_minutes * 60
+    late = T0 + 4 * 900            # calendrier : relu toutes les 15 min
     with pytest.raises(RuntimeError, match="calendrier"):
         watch.review(_ctx(now=late))
     blocked = run_chain([watch], _ctx(now=late), live=True)
@@ -538,7 +538,7 @@ def test_geo_mentions_spread_over_hours_are_not_an_event():
 
 def test_geo_silent_sources_raise_so_live_blocks():
     cache = _geo_cache([], now=T0)
-    late = T0 + 4 * A.news_watch.refresh_minutes * 60
+    late = T0 + 4 * 900            # calendrier : relu toutes les 15 min
     with pytest.raises(RuntimeError, match="géopolitique"):
         GeoWatch(G, cache).review(_ctx(now=late))
     assert any(v.blocked for v in run_chain([GeoWatch(G, cache)], _ctx(now=late), live=True))
@@ -653,3 +653,27 @@ def test_blocking_reasons_never_carry_a_clickable_link_or_command():
     for r in (reason, reason2):
         assert r and "https://" not in r and "http://" not in r
         assert " /reprendre" not in r and " /urgence" not in r
+
+
+def test_source_answering_429_is_left_alone_for_five_minutes():
+    now = {"t": 1_000_000.0}
+    calls = []
+
+    def handler(request):
+        calls.append(str(request.url))
+        if "limite" in str(request.url):
+            return httpx.Response(429)
+        return httpx.Response(200, content=b"[]")
+
+    cfg = A.news_watch.model_copy(update={"feeds": ["https://limite.example/rss"]})
+    cache = NewsCache(cfg, client=httpx.Client(transport=httpx.MockTransport(handler)),
+                      clock=lambda: now["t"])
+    for _ in range(3):                       # moins de 5 minutes : un seul appel, aucune alerte
+        cache.refresh(force=True)
+        now["t"] += 120
+    assert sum("limite" in c for c in calls) == 1
+    assert "https://limite.example/rss" not in cache.errors
+    for _ in range(2):                       # refus répétés : finit par être signalé
+        now["t"] += 300
+        cache.refresh(force=True)
+    assert "https://limite.example/rss" in cache.errors
