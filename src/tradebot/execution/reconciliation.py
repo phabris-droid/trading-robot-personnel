@@ -35,13 +35,24 @@ def reconcile(journal_rows: list[dict], brokers: dict) -> list[Finding]:
     return findings
 
 
+def _unexplained(extra: dict) -> str:
+    """Message en clair (Telegram et tableau de bord) : quoi, pourquoi, que faire."""
+    what = ", ".join(f"{qty:.8f}".rstrip("0").rstrip(".") + f" {asset}"
+                     for asset, qty in extra.items())
+    return (f"avoir inexpliqué sur votre Spot Binance : {what}. Le robot ne l'a pas acheté, il "
+            "arrête donc les achats Binance par précaution. Si c'est vous qui l'avez transféré "
+            "ou acheté : déplacez-le vers le portefeuille Funding, puis ▶ Reprendre "
+            "(/reprendre). Sinon c'est peut-être un ordre perdu : vérifiez l'historique "
+            "des ordres sur Binance")
+
+
 def _platform(name: str, broker, rows: list[dict]) -> list[Finding]:
     out: list[Finding] = []
     if hasattr(broker, "untracked_balances"):
         extra = broker.untracked_balances()
         if extra:
             out.append(Finding("pause_platform", name, "",
-                               f"avoir inexpliqué {extra} (ordre perdu ?)"))
+                               _unexplained(extra)))
     if hasattr(broker, "uncovered_positions"):
         by_id = {r["id"]: r for r in rows}
         for pid in broker.uncovered_positions():

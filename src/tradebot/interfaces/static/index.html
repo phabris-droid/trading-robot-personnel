@@ -197,6 +197,13 @@
       </div>
     </section>
     <section>
+      <h2>Bougies 1 h <select id="g-marche" aria-label="Marché du graphique"></select></h2>
+      <svg id="bougies" viewBox="0 0 600 240" preserveAspectRatio="none" role="img"
+           aria-label="Graphique en bougies" style="width:100%;height:260px;display:block"></svg>
+      <div class="chart-legend num"><span><span style="color:#f0b90b">― MM 7</span>
+        <span style="color:#e052b8;margin-left:10px">― MM 25</span></span><span id="bougies-fin"></span></div>
+    </section>
+    <section>
       <h2>Positions ouvertes <span id="nb-positions" class="count"></span></h2>
       <div class="scroll"><table id="positions"></table></div>
     </section>
@@ -430,6 +437,42 @@ function cours(s) {
   // le défilement reprend où il en était au lieu de repartir au début à chaque mise à jour
   $("cours").innerHTML = `<div class="piste" style="animation-delay:-${(Date.now() / 1000) % 90}s">${moitie}${moitie}</div>`;
 }
+let donneesBougies = {};
+function bougies() {
+  const choix = $("g-marche"), noms = Object.keys(donneesBougies);
+  if (noms.join() !== [...choix.options].map((o) => o.value).join()) {
+    const avant = choix.value;
+    choix.innerHTML = noms.map((n) => `<option>${txt(n)}</option>`).join("");
+    if (noms.includes(avant)) choix.value = avant;
+  }
+  const tout = donneesBougies[choix.value] || [], svg = $("bougies");
+  if (!tout.length) { svg.innerHTML = ""; $("bougies-fin").textContent = ""; return; }
+  const vues = tout.slice(-48), debut = tout.length - vues.length;
+  const bas = Math.min(...vues.map((b) => b[3])), haut = Math.max(...vues.map((b) => b[2]));
+  const y = (v) => 232 - (v - bas) / ((haut - bas) || 1) * 224;
+  const pas = 540 / vues.length, x = (i) => i * pas + pas / 2;
+  let dessin = "";
+  vues.forEach(([, o, h, l, c], i) => {
+    const couleur = c >= o ? "#2fbf71" : "#f0525a";
+    dessin += `<line x1="${x(i)}" x2="${x(i)}" y1="${y(h)}" y2="${y(l)}" stroke="${couleur}"/>` +
+      `<rect x="${x(i) - pas * 0.35}" y="${y(Math.max(o, c))}" width="${pas * 0.7}" ` +
+      `height="${Math.max(1, Math.abs(y(o) - y(c)))}" fill="${couleur}"/>`;
+  });
+  for (const [n, couleur] of [[7, "#f0b90b"], [25, "#e052b8"]]) {
+    const points = vues.map((_, i) => {
+      const k = debut + i;
+      if (k < n - 1) return null;
+      const moyenne = tout.slice(k - n + 1, k + 1).reduce((a, b) => a + b[4], 0) / n;
+      return `${x(i).toFixed(1)},${y(moyenne).toFixed(1)}`;
+    }).filter(Boolean).join(" ");
+    dessin += `<polyline points="${points}" fill="none" stroke="${couleur}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>`;
+  }
+  for (const v of [haut, (haut + bas) / 2, bas]) {
+    dessin += `<text x="598" y="${Math.max(10, y(v) + 3)}" text-anchor="end" fill="currentColor" opacity=".55" font-size="10">${fmt(v, v < 10 ? 5 : 2)}</text>`;
+  }
+  svg.innerHTML = dessin;
+  $("bougies-fin").textContent = "dernière bougie close : " + heure(vues[vues.length - 1][0]);
+}
 function sensPossibles() {
   const m = marches.find((x) => x.symbole === $("f-marche").value);
   $("f-sens").innerHTML = (m ? m.sens : []).map((v) =>
@@ -485,6 +528,8 @@ async function charger() {
     regles(s);
     propositions(s);
     cours(s);
+    donneesBougies = s.bougies || {};
+    bougies();
 
     derniersEvenements = s.evenements;
     journal();
@@ -539,6 +584,7 @@ $("urgence").onclick = async () => {
     action("/api/urgence", {confirmer: true});
 };
 $("f-marche").onchange = sensPossibles;
+$("g-marche").onchange = bougies;
 $("ouvrir").onclick = async () => {
   const marche = $("f-marche").value, sens = $("f-sens").value;
   if (!marche || !sens) return;
