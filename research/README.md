@@ -26,6 +26,7 @@ rejouer, des hypothèses écrites, et la trace de tous les essais, y compris les
 | `manifeste.py`, `MANIFESTE_DONNEES.json` | empreinte, dates et trous de chaque fichier de prix |
 | `experiments/` | les expériences (`python -m research.experiments.<nom>`) |
 | `experiments/historique/` | premiers scripts, copiés tels quels, imports non garantis |
+| `essai/` | essai à blanc fidèle au robot (`python -m research.essai`, page http://127.0.0.1:8769) : code du robot, stops sur bougies d'1 minute, `ecarts.csv` face au backtest. Aucun `.env`, aucune clé |
 | `tests/` | `python -m pytest research/tests -q` |
 
 ## Rejouer
