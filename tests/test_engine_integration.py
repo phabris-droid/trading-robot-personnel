@@ -23,7 +23,7 @@ CONFIG = load_settings("config/config.yaml")
 
 def _with_validation(on: bool):
     return CONFIG.model_copy(update={"engine": CONFIG.engine.model_copy(
-        update={"owner_validation": on})})
+        update={"owner_validation": on, "require_admissible": False})})
 
 
 SETTINGS = _with_validation(False)      # ces tests exercent les entrées automatiques

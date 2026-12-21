@@ -34,6 +34,11 @@ from tradebot.settings import Risk
 FOREX_PLATFORMS = {"capital"}       # Capital.com : EURUSD, GBPUSD et GOLD (l'or compte, A4)
 
 
+# Une baisse non expliquée par des pertes n'est un retrait qu'au-delà de ces seuils (frais, poussières)
+WITHDRAWAL_MIN_USDT = 0.5
+WITHDRAWAL_MIN_FRACTION = 0.02
+
+
 def utc_day(ts: float) -> str:
     return datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%d")
 
@@ -126,10 +131,18 @@ class Breakers:
 
     # --- lecture du capital -------------------------------------------------------------------
 
-    def update_equity(self, platform: str, equity: float) -> list[str]:
+    def update_equity(self, platform: str, equity: float, withdrawal_ok: bool = False,
+                      explained_loss: float = 0.0) -> list[str]:
         """Prend en compte une lecture du capital. Renvoie les événements déclenchés :
         « pause_jour », « regle1 », « plancher », « etat_corrompu »,
-        « reprise_jour », « lecture_a_confirmer »."""
+        « reprise_jour », « lecture_a_confirmer », « retrait_detecte ».
+
+        `withdrawal_ok` : le moteur certifie qu'aucune position ni ordre n'est en cours sur la
+        plateforme. Une baisse du capital que `explained_loss` (pertes des trades clôturés
+        depuis la dernière lecture) n'explique pas est alors un RETRAIT du propriétaire (argent
+        placé en Earn, viré ailleurs) et non une perte : les références (plus haut, règle 1,
+        début du jour et de la semaine) baissent du même montant. Sans cela, le plancher
+        comptait un virement vers Earn comme une perte de 100 %."""
         s = self._state(platform)
         if platform in self.unknown:
             return ["etat_inconnu"]              # rien n'est évalué ni sauvegardé
@@ -153,6 +166,11 @@ class Breakers:
                 self._save(platform)
                 return events + ["lecture_a_confirmer"]
         s.pending = None
+        if withdrawal_ok and s.last > 0 and equity < s.last:
+            moved = (s.last - equity) - max(0.0, explained_loss)
+            if moved >= max(WITHDRAWAL_MIN_USDT, s.last * WITHDRAWAL_MIN_FRACTION):
+                self._rebase_after_withdrawal(s, moved, equity)
+                events.append("retrait_detecte")
         s.last = equity
         if s.day != today:                       # nouveau jour UTC
             if s.paused_day and s.paused_day != today:
@@ -177,6 +195,14 @@ class Breakers:
         events += self._drawdown_events(s, equity)
         self._save(platform)
         return events
+
+    @staticmethod
+    def _rebase_after_withdrawal(s: PlatformState, amount: float, equity: float) -> None:
+        """Retire `amount` des références : le retrait n'est pas une perte du robot."""
+        s.peak = max(s.peak - amount, equity)
+        s.rule1_ref = max(s.rule1_ref - amount, equity) if s.rule1_ref > 0 else 0.0
+        s.day_start = s.day_start - amount if s.day_start - amount > 0 else equity
+        s.week_start = s.week_start - amount if s.week_start - amount > 0 else equity
 
     def _drawdown_events(self, s: PlatformState, equity: float) -> list[str]:
         """D2 : règle 1 (baisse depuis la référence) et plancher (baisse depuis le plus haut).

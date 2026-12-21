@@ -314,7 +314,8 @@ class Engine:
                     self._breaker_events(name, self.breakers.check_drawdown_bound(name, bound))
                     continue
                 value = broker.equity()
-                events = self.breakers.update_equity(name, value)
+                withdrawal_ok, explained = self._withdrawal_context(name)
+                events = self.breakers.update_equity(name, value, withdrawal_ok, explained)
                 self._breaker_events(name, events)
                 if "lecture_a_confirmer" in events:
                     # K1 : lecture aberrante non confirmée -> ni capital courant, ni journal
@@ -326,6 +327,21 @@ class Engine:
                 self._save_equity(name, value)
             except Exception as exc:  # noqa: BLE001
                 self.alert("error", f"{name} : capital illisible ({exc})", key=f"equity:{name}")
+
+    def _withdrawal_context(self, name: str) -> tuple[bool, float]:
+        """Un retrait du propriétaire (virement vers Earn…) n'est admis que sans position
+        ouverte sur la plateforme (les ordres incertains sont déjà exclus plus haut). Renvoie
+        aussi les pertes des trades clôturés depuis la dernière lecture : seule la baisse
+        qu'elles n'expliquent pas est traitée comme un retrait. Journal illisible : jamais."""
+        rows = self._open_rows()
+        if any(r["platform"] == name for r in rows):
+            return False, 0.0
+        since = self._equity_ts.get(name, self._clock() - 3600)
+        trades = self._j("trades_since", since)
+        if trades is None:
+            return False, 0.0
+        pnl = sum(float(t["pnl"]) for t in trades if t["platform"] == name)
+        return True, max(0.0, -pnl)
 
     def _resolve_uncertain(self, now: int) -> None:
         if self.journal is None:
@@ -953,6 +969,11 @@ class Engine:
                 self.alert("info", f"{platform} : nouvelle semaine, entrées reprises")
             elif ev == "reprise_jour":
                 self.alert("info", f"{platform} : nouveau jour UTC, entrées reprises")
+            elif ev == "retrait_detecte":
+                self.alert("warning", f"{platform} : baisse du capital sans position ni perte "
+                                      "correspondante : retrait ou virement (Earn…) du "
+                                      "propriétaire, pas une perte. Références ajustées, "
+                                      "plancher non déclenché")
             elif ev == "regle1":
                 self._rule1(platform)
             elif ev == "plancher":
