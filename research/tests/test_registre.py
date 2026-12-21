@@ -18,8 +18,8 @@ def test_chaque_essai_est_complet_et_unique():
 
 
 def test_le_nombre_de_variantes_est_celui_annonce():
-    # 116 hypothèses nouvelles : c'est ce nombre qui corrige les p-values (research.stats.p_corrigee)
-    assert registre.nombre_de_variantes() == 116
+    # 120 hypothèses nouvelles : c'est ce nombre qui corrige les p-values (research.stats.p_corrigee)
+    assert registre.nombre_de_variantes() == 120
 
 
 def test_les_sources_dans_le_depot_existent():
