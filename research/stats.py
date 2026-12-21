@@ -75,3 +75,21 @@ def part_des_meilleurs(r, k: int = 10) -> float:
     """Part du gain total due aux k meilleurs trades."""
     r = np.sort(np.asarray(r, float))[::-1]
     return float(r[:k].sum() / r.sum())
+
+
+def sharpe_degonfle(r, n_essais: int) -> tuple[float, float, float]:
+    """Sharpe dégonflé (Bailey et López de Prado) : (Sharpe par trade, Sharpe maximal attendu du
+    seul hasard après `n_essais` essais, probabilité que le vrai Sharpe dépasse ce maximum).
+    Suppose des trades indépendants : optimiste si les marchés montent ensemble."""
+    r = np.asarray(r, float)
+    if n_essais < 2:
+        raise ValueError("au moins 2 essais")
+    n, sd = len(r), r.std(ddof=1)
+    sr = r.mean() / sd
+    z = (r - r.mean()) / r.std()
+    asym, aplat = float((z ** 3).mean()), float((z ** 4).mean())
+    nd, gamma = NormalDist(), 0.5772156649
+    attendu = sqrt(1 / (n - 1)) * ((1 - gamma) * nd.inv_cdf(1 - 1 / n_essais)
+                                   + gamma * nd.inv_cdf(1 - 1 / (n_essais * 2.718281828459)))
+    ecart = sqrt(max(1e-12, 1 - asym * sr + (aplat - 1) / 4 * sr ** 2))
+    return float(sr), float(attendu), float(nd.cdf((sr - attendu) * sqrt(n - 1) / ecart))

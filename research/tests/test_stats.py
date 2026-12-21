@@ -44,3 +44,12 @@ def test_chance_par_blocs():
 def test_dependance_aux_meilleurs_trades():
     assert stats.sans_les_meilleurs([1, 2, 3, 100], 1) == pytest.approx(2.0)
     assert stats.part_des_meilleurs([1, 1, 1, 7], 1) == pytest.approx(0.7)
+
+
+def test_sharpe_degonfle_penalise_le_nombre_d_essais():
+    r = np.random.default_rng(3).normal(0.15, 1.0, 400)
+    sr, peu, p_peu = stats.sharpe_degonfle(r, 2)
+    _, beaucoup, p_beaucoup = stats.sharpe_degonfle(r, 100)
+    assert sr > 0 and beaucoup > peu and p_beaucoup < p_peu
+    with pytest.raises(ValueError):
+        stats.sharpe_degonfle(r, 1)
