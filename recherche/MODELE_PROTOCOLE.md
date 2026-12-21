@@ -14,3 +14,17 @@
   3. moyenne positive avec frais doublés ;
   4. meilleur que sans modèle aussi sur 2025-2026.
 - **Sinon rejeté**, sans autre modèle. 2025-2026 n'est pas vierge : déjà regardé.
+
+## Résultat (21 décembre 2026) : REJETÉ
+
+10 496 signaux de 537 cryptos pour apprendre ; 878 signaux testés, 2020-2026.
+
+| | Signaux | Moyenne | Frais doublés | 2025-2026 | Portefeuille | Pire baisse |
+|---|---|---|---|---|---|---|
+| Sans modèle | 878 | +0,163 R | +0,139 | +0,130 | +6,1 $/an | 12,0 $ |
+| Arbres boostés | 384 | +0,186 R | +0,160 | +0,291 | +4,0 $/an | 8,7 $ |
+| Linéaire | 384 | +0,152 R | +0,129 | +0,187 | +1,7 $/an | 12,9 $ |
+
+Hasard de l'écart avec « sans modèle » : 0,37 et 0,55 (il fallait moins de 0,025). Les arbres boostés
+font un peu mieux par trade et baissent moins, mais l'écart est compatible avec le hasard et le
+portefeuille gagne moins. Le modèle n'est ni enregistré ni branché au robot.
