@@ -99,6 +99,7 @@ class Engine:
         self._next_candle: dict[str, int] = {}   # A8 : pas de relecture avant la bougie suivante
         self._pending_checked = False             # T3 : ordres « pending » d'avant l'arrêt
         self._equity_ts: dict[str, float] = {}   # T8 : heure de la dernière lecture confirmée
+        self._had_position: dict[str, bool] = {}   # à la lecture précédente
         self.validation_path = VALIDATION_PATH     # verdicts de la validation historique
         self.pipeline_path = performance.PIPELINE_PATH   # validation V3
         self._seen: dict[str, int] = {}          # dernière bougie vue (copie mémoire)
@@ -314,8 +315,7 @@ class Engine:
                     self._breaker_events(name, self.breakers.check_drawdown_bound(name, bound))
                     continue
                 value = broker.equity()
-                withdrawal_ok, explained = self._withdrawal_context(name)
-                events = self.breakers.update_equity(name, value, withdrawal_ok, explained)
+                events = self.breakers.update_equity(name, value, self._movement_ok(name))
                 self._breaker_events(name, events)
                 if "lecture_a_confirmer" in events:
                     # K1 : lecture aberrante non confirmée -> ni capital courant, ni journal
@@ -328,20 +328,20 @@ class Engine:
             except Exception as exc:  # noqa: BLE001
                 self.alert("error", f"{name} : capital illisible ({exc})", key=f"equity:{name}")
 
-    def _withdrawal_context(self, name: str) -> tuple[bool, float]:
-        """Un retrait du propriétaire (virement vers Earn…) n'est admis que sans position
-        ouverte sur la plateforme (les ordres incertains sont déjà exclus plus haut). Renvoie
-        aussi les pertes des trades clôturés depuis la dernière lecture : seule la baisse
-        qu'elles n'expliquent pas est traitée comme un retrait. Journal illisible : jamais."""
-        rows = self._open_rows()
-        if any(r["platform"] == name for r in rows):
-            return False, 0.0
-        since = self._equity_ts.get(name, self._clock() - 3600)
-        trades = self._j("trades_since", since)
+    def _movement_ok(self, name: str) -> bool:
+        """Un écart de capital ne peut être un mouvement du propriétaire (dépôt, retrait, Earn)
+        que sans position ouverte, ni maintenant ni à la lecture précédente, et sans trade
+        clôturé depuis (sinon un gain ou une perte passerait pour un mouvement). Les ordres
+        incertains sont déjà écartés plus haut. Journal illisible : jamais."""
+        has_position = any(r["platform"] == name for r in self._open_rows())
+        had_position = self._had_position.get(name, False)
+        self._had_position[name] = has_position
+        if has_position or had_position:
+            return False
+        trades = self._j("trades_since", self._equity_ts.get(name, self._clock() - 3600))
         if trades is None:
-            return False, 0.0
-        pnl = sum(float(t["pnl"]) for t in trades if t["platform"] == name)
-        return True, max(0.0, -pnl)
+            return False
+        return not any(t["platform"] == name for t in trades)
 
     def _resolve_uncertain(self, now: int) -> None:
         if self.journal is None:
@@ -969,11 +969,10 @@ class Engine:
                 self.alert("info", f"{platform} : nouvelle semaine, entrées reprises")
             elif ev == "reprise_jour":
                 self.alert("info", f"{platform} : nouveau jour UTC, entrées reprises")
-            elif ev == "retrait_detecte":
-                self.alert("warning", f"{platform} : baisse du capital sans position ni perte "
-                                      "correspondante : retrait ou virement (Earn…) du "
-                                      "propriétaire, pas une perte. Références ajustées, "
-                                      "plancher non déclenché")
+            elif ev == "mouvement_detecte":
+                self.alert("warning", f"{platform} : le capital a changé sans aucun trade : dépôt, "
+                                      "retrait ou virement (Earn…), ni gain ni perte. Références "
+                                      "ajustées dans la même proportion")
             elif ev == "regle1":
                 self._rule1(platform)
             elif ev == "plancher":

@@ -34,9 +34,9 @@ from tradebot.settings import Risk
 FOREX_PLATFORMS = {"capital"}       # Capital.com : EURUSD, GBPUSD et GOLD (l'or compte, A4)
 
 
-# Une baisse non expliquée par des pertes n'est un retrait qu'au-delà de ces seuils (frais, poussières)
-WITHDRAWAL_MIN_USDT = 0.5
-WITHDRAWAL_MIN_FRACTION = 0.02
+# Un écart de capital sans trade n'est un mouvement qu'au-delà de ces seuils (frais, poussières)
+MOVEMENT_MIN_USDT = 0.5
+MOVEMENT_MIN_FRACTION = 0.02
 
 
 def utc_day(ts: float) -> str:
@@ -131,18 +131,17 @@ class Breakers:
 
     # --- lecture du capital -------------------------------------------------------------------
 
-    def update_equity(self, platform: str, equity: float, withdrawal_ok: bool = False,
-                      explained_loss: float = 0.0) -> list[str]:
+    def update_equity(self, platform: str, equity: float,
+                      movement_ok: bool = False) -> list[str]:
         """Prend en compte une lecture du capital. Renvoie les événements déclenchés :
         « pause_jour », « regle1 », « plancher », « etat_corrompu »,
-        « reprise_jour », « lecture_a_confirmer », « retrait_detecte ».
+        « reprise_jour », « lecture_a_confirmer », « mouvement_detecte ».
 
-        `withdrawal_ok` : le moteur certifie qu'aucune position ni ordre n'est en cours sur la
-        plateforme. Une baisse du capital que `explained_loss` (pertes des trades clôturés
-        depuis la dernière lecture) n'explique pas est alors un RETRAIT du propriétaire (argent
-        placé en Earn, viré ailleurs) et non une perte : les références (plus haut, règle 1,
-        début du jour et de la semaine) baissent du même montant. Sans cela, le plancher
-        comptait un virement vers Earn comme une perte de 100 %."""
+        `movement_ok` : le moteur certifie qu'il n'y a ni position ni trade depuis la lecture
+        précédente. Un écart de capital est alors un MOUVEMENT du propriétaire (dépôt, retrait,
+        Earn), pas un gain ni une perte : les références (plus haut, règle 1, début du jour et
+        de la semaine) sont multipliées par le même rapport que le capital. La baisse en
+        pourcentage ne change donc pas (comme la valeur d'une part dans un fonds)."""
         s = self._state(platform)
         if platform in self.unknown:
             return ["etat_inconnu"]              # rien n'est évalué ni sauvegardé
@@ -166,11 +165,10 @@ class Breakers:
                 self._save(platform)
                 return events + ["lecture_a_confirmer"]
         s.pending = None
-        if withdrawal_ok and s.last > 0 and equity < s.last:
-            moved = (s.last - equity) - max(0.0, explained_loss)
-            if moved >= max(WITHDRAWAL_MIN_USDT, s.last * WITHDRAWAL_MIN_FRACTION):
-                self._rebase_after_withdrawal(s, moved, equity)
-                events.append("retrait_detecte")
+        if movement_ok and s.last > 0 and (
+                abs(equity - s.last) >= max(MOVEMENT_MIN_USDT, s.last * MOVEMENT_MIN_FRACTION)):
+            self._scale_references(s, equity / s.last)
+            events.append("mouvement_detecte")
         s.last = equity
         if s.day != today:                       # nouveau jour UTC
             if s.paused_day and s.paused_day != today:
@@ -197,12 +195,12 @@ class Breakers:
         return events
 
     @staticmethod
-    def _rebase_after_withdrawal(s: PlatformState, amount: float, equity: float) -> None:
-        """Retire `amount` des références : le retrait n'est pas une perte du robot."""
-        s.peak = max(s.peak - amount, equity)
-        s.rule1_ref = max(s.rule1_ref - amount, equity) if s.rule1_ref > 0 else 0.0
-        s.day_start = s.day_start - amount if s.day_start - amount > 0 else equity
-        s.week_start = s.week_start - amount if s.week_start - amount > 0 else equity
+    def _scale_references(s: PlatformState, factor: float) -> None:
+        """Multiplie les références : un mouvement de capital ne crée ni n'efface de baisse."""
+        s.peak *= factor
+        s.rule1_ref *= factor
+        s.day_start *= factor
+        s.week_start *= factor
 
     def _drawdown_events(self, s: PlatformState, equity: float) -> list[str]:
         """D2 : règle 1 (baisse depuis la référence) et plancher (baisse depuis le plus haut).

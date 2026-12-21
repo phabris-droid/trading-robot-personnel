@@ -111,11 +111,18 @@ def test_config_ships_with_the_profitability_guard_on():
     assert load_settings("config/config.yaml", env={}).engine.require_admissible is True
 
 
-def test_engine_treats_a_drop_without_position_as_a_withdrawal(tmp_path):
-    """Étape 3 : sans position ouverte, le moteur certifie un retrait possible (Earn, virement)."""
+def test_engine_certifies_a_movement_only_without_position_or_recent_trade(tmp_path):
+    """Étape 3 : sinon un gain, une perte ou un stop passerait pour un dépôt ou un retrait."""
     from tradebot.engine import Engine
     from tradebot.journal import Journal
 
     eng = Engine(SETTINGS, Journal(tmp_path / "tradebot_demo.db", "demo"), connectors={},
                  alert=lambda *_: None, clock=lambda: 1e9)
-    assert eng._withdrawal_context("binance") == (True, 0.0)
+    assert eng._movement_ok("binance") is True
+    eng._open_rows = lambda: [{"platform": "binance"}]             # position ouverte
+    assert eng._movement_ok("binance") is False
+    eng._open_rows = lambda: []                                    # tout juste fermée
+    assert eng._movement_ok("binance") is False
+    assert eng._movement_ok("binance") is True
+    eng._j = lambda *_: [{"platform": "binance"}]                  # trade depuis la lecture
+    assert eng._movement_ok("binance") is False

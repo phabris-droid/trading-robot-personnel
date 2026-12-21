@@ -47,9 +47,13 @@ par marché. Hors image, géré à la main : `.env` (dont le mode réel), nginx,
 
 ## Décisions du propriétaire (21 déc.), appliquées sur `revue-quant-2026-12`, non mises en ligne
 - `engine.require_admissible: true` (CDC V3 §4) ; `owner_validation` reste `true`.
-- Une baisse du capital sans position ouverte ni perte de trade qui l'explique (au moins 0,50 $ et 2 %)
-  est un retrait du propriétaire : les références des disjoncteurs baissent d'autant, avec une alerte.
-  Limite : des fonds retirés par un tiers seraient lus de la même façon.
+- Mouvements de capital (dépôt, retrait, Earn) : ni gain ni perte. Sans position ni trade depuis la
+  lecture précédente, un écart d'au moins 0,50 $ et 2 % multiplie les références des disjoncteurs par
+  le même rapport : la baisse en pourcentage ne change pas. Une première version retirait le montant
+  transféré, ce qui transformait une baisse de 10 % en 50 % : remplacée avant toute mise en ligne.
+- Non couvert : un mouvement pendant une position ouverte ou un ordre incertain est encore compté comme
+  une perte (2 tests `xfail`). Il faudra lire l'historique des mouvements chez la plateforme.
+- Limite : des fonds retirés par un tiers seraient lus comme un retrait (alerte envoyée).
 
 ## Avant la prochaine mise en ligne
 1. PR `revue-quant-2026-12` vers `dev`, CI verte, puis `dev` vers `prod` (README) ; aucun push sans accord.

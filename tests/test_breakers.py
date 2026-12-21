@@ -246,38 +246,31 @@ def test_drawdown_bound_needs_two_readings_and_never_moves_the_peak():
 
 def test_withdrawal_to_earn_is_not_a_loss_and_never_triggers_the_floor(br):
     """Régression : 46,52 $ en Spot puis 0 $ (argent placé en Earn par le propriétaire) donnait
-    « baisse de 100 % » et bloquait tout. Sans position ni perte, la baisse est un retrait."""
+    « baisse de 100 % » et bloquait tout."""
     br.update_equity("binance", 46.52)
-    assert br.update_equity("binance", 0.5, True, 0.0) == ["lecture_a_confirmer"]
-    events = br.update_equity("binance", 0.5, True, 0.0)           # confirmée au cycle suivant
-    assert "retrait_detecte" in events and "plancher" not in events and "pause_jour" not in events
+    assert br.update_equity("binance", 0.5, True) == ["lecture_a_confirmer"]
+    events = br.update_equity("binance", 0.5, True)                # confirmée au cycle suivant
+    assert "mouvement_detecte" in events and "plancher" not in events and "pause_jour" not in events
     assert br.floor_reached("binance") == ""
     assert br.drawdown_pct("binance") == pytest.approx(0.0)
     assert br.can_enter("binance", [], 0) is None
 
 
-def test_a_real_loss_is_never_taken_for_a_withdrawal(br):
-    """Une perte qu'expliquent des trades clôturés reste une perte : plancher et pause jouent."""
-    br.update_equity("binance", 100.0)
-    events = br.update_equity("binance", 96.0, True, 4.0)          # 4 $ perdus par des trades
-    assert "retrait_detecte" not in events and "pause_jour" in events
-
-
 def test_without_the_engine_certificate_a_drop_is_always_a_loss(br):
-    """Position ouverte (withdrawal_ok = False) : jamais de retrait supposé."""
+    """Position ou trade en cours (movement_ok = False) : jamais de mouvement supposé."""
     br.update_equity("binance", 100.0)
     br.update_equity("binance", 70.0)
     events = br.update_equity("binance", 70.0)
-    assert "retrait_detecte" not in events and "pause_jour" in events
+    assert "mouvement_detecte" not in events and "pause_jour" in events
 
 
 def test_loss_after_a_withdrawal_is_measured_from_the_new_level(br, clock):
     br.update_equity("binance", 100.0)
-    br.update_equity("binance", 50.0, True, 0.0)
-    br.update_equity("binance", 50.0, True, 0.0)                   # retrait de 50 $
+    br.update_equity("binance", 50.0, True)
+    br.update_equity("binance", 50.0, True)                        # retrait de 50 $
     clock["now"] += 86_400 * 2
-    assert "plancher" not in br.update_equity("binance", 45.0, False, 0.0)   # -10 % du nouveau niveau
+    assert "plancher" not in br.update_equity("binance", 45.0)     # -10 % du nouveau niveau
     clock["now"] += 86_400 * 2
-    br.update_equity("binance", 42.0, False, 0.0)
+    br.update_equity("binance", 42.0)
     clock["now"] += 86_400 * 2
-    assert "plancher" in br.update_equity("binance", 39.9, False, 0.0)       # -20,2 % du nouveau plus haut (50)
+    assert "plancher" in br.update_equity("binance", 39.9)         # -20,2 % du plus haut ramené à 50
