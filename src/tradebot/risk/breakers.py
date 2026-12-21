@@ -38,6 +38,11 @@ def utc_day(ts: float) -> str:
     return datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%d")
 
 
+def utc_week(ts: float) -> str:
+    year, week, _ = datetime.fromtimestamp(ts, UTC).isocalendar()
+    return f"{year}-S{week:02d}"
+
+
 def utc_midnight(ts: float) -> int:
     d = datetime.fromtimestamp(ts, UTC)
     return int(datetime(d.year, d.month, d.day, tzinfo=UTC).timestamp())
@@ -51,6 +56,9 @@ class PlatformState:
     last: float = 0.0                 # dernière lecture confirmée
     pending: float | None = None      # lecture en attente de confirmation (> 10 %)
     paused_day: str = ""              # jour UTC de la pause « perte du jour »
+    week: str = ""                    # semaine ISO (UTC) en cours
+    week_start: float = 0.0            # capital à la première lecture de la semaine
+    paused_week: str = ""             # semaine de la pause « perte de la semaine »
     safety_stop: str = ""             # ancien arrêt de sécurité / état corrompu (vide = aucun)
     rule1_ref: float = 0.0            # D2 : plus haut depuis le dernier déclenchement règle 1
     floor_hit: str = ""               # D2 : raison du plancher atteint (vide = non atteint)
@@ -60,12 +68,13 @@ class PlatformState:
 def _check_types(s: PlatformState) -> None:
     """R15 : un état aux types faux (plus haut nul, texte à la place d'un nombre) est traité
     comme corrompu : arrêt de sécurité prudent, jamais un disjoncteur désactivé."""
-    numbers = (s.day_start, s.peak, s.last, s.rule1_ref)
+    numbers = (s.day_start, s.peak, s.last, s.rule1_ref, s.week_start)
     if not all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in numbers):
         raise TypeError("nombres attendus")
     if s.pending is not None and not isinstance(s.pending, (int, float)):
         raise TypeError("lecture en attente illisible")
-    if not all(isinstance(x, str) for x in (s.day, s.paused_day, s.safety_stop, s.floor_hit)):
+    texts = (s.day, s.paused_day, s.safety_stop, s.floor_hit, s.week, s.paused_week)
+    if not all(isinstance(x, str) for x in texts):
         raise TypeError("textes attendus")
 
 class Breakers:
@@ -149,6 +158,11 @@ class Breakers:
             if s.paused_day and s.paused_day != today:
                 events.append("reprise_jour")
             s.day, s.day_start, s.paused_day = today, equity, ""
+        week = utc_week(now)
+        if s.week != week:                       # nouvelle semaine (lundi 00 h UTC)
+            if s.paused_week:
+                events.append("reprise_semaine")
+            s.week, s.week_start, s.paused_week = week, equity, ""
         s.peak = max(s.peak, equity)
         s.rule1_ref = max(s.rule1_ref or s.peak, equity)
         if s.day_start > 0 and not s.paused_day:
@@ -156,6 +170,10 @@ class Breakers:
             if loss >= self.risk.daily_loss_pct:
                 s.paused_day = today
                 events.append("pause_jour")
+        if s.week_start > 0 and not s.paused_week:
+            if (s.week_start - equity) / s.week_start * 100 >= self.risk.weekly_loss_pct:
+                s.paused_week = week
+                events.append("pause_semaine")
         events += self._drawdown_events(s, equity)
         self._save(platform)
         return events
@@ -179,6 +197,14 @@ class Breakers:
         """Baisse actuelle depuis le plus haut (%), pour les alertes."""
         s = self._state(platform)
         return (s.peak - s.last) / s.peak * 100 if s.peak > 0 and s.last > 0 else 0.0
+
+    def size_multiplier(self, platform: str) -> float:
+        """CDC V3 §5 : multiplicateur de taille selon la baisse depuis le plus haut."""
+        drawdown, mult = self.drawdown_pct(platform), 1.0
+        for level, value in sorted(self.risk.drawdown_scaling):
+            if drawdown >= level:
+                mult = min(mult, max(0.0, min(value, 1.0)))   # ne fait que réduire
+        return mult
 
     def rearm(self, platform: str) -> None:
         """▶ Reprendre du propriétaire : plancher et ancien arrêt levés, références repartent
@@ -237,6 +263,8 @@ class Breakers:
             return f"état prudent ({s.safety_stop}) : ▶ Reprendre après vérification"
         if s.paused_day == utc_day(self._clock()) and not forced:
             return f"perte du jour >= {self.risk.daily_loss_pct:g} % : reprise demain (UTC)"
+        if s.paused_week == utc_week(self._clock()) and not forced:
+            return f"perte de la semaine >= {self.risk.weekly_loss_pct:g} % : reprise lundi (UTC)"
         if len(open_rows) >= self.risk.max_open_positions:
             return f"{self.risk.max_open_positions} positions maximum, toutes plateformes"
         if platform in FOREX_PLATFORMS:

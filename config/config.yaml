@@ -55,6 +55,9 @@ risk:
   small_account_max_risk_pct: 3.0
   max_spread_to_stop: 0.25
   daily_loss_pct: 3.0
+  suspend_drawdown_r: 10.0         # CDC V3 : stratégie suspendue après une baisse de 10 R
+  weekly_loss_pct: 6.0             # CDC V3 : perte de la semaine -> pause jusqu'à lundi (UTC)
+  drawdown_scaling: [[5, 0.75], [10, 0.5]]   # CDC V3 : taille réduite quand le compte baisse
   max_drawdown_pct: 10.0           # bornes 1 – 50 ; 15 → 10 % (propriétaire, 23 nov.)
   max_open_positions: 4
   max_forex_positions: 2
@@ -83,6 +86,7 @@ risk:
     alert_min_interval_minutes: 60 # au plus une alerte du même type par heure et par cible
 
 analysts:
+  shadow: [ia]                   # CDC V3 §6 : avis enregistré, sans blocage, à mesurer
   news_watch:
     event_window_min: 30
     high_impact_news_hours: 2
@@ -97,6 +101,7 @@ analysts:
       - https://www.fxstreet.com/rss/news
     calendar_url: https://nfs.faireconomy.media/ff_calendar_thisweek.json   # A9 (non officiel)
     refresh_minutes: 1             # flux relus chaque minute (calendrier : 15 min)
+    headlines_shadow: true         # 19 déc. (propriétaire) : titres mesurés, sans blocage
     telegram_all_news: true        # chaque nouveau titre et annonce est envoyé sur Telegram
     telegram_every_minutes: 15     # annonces groupées toutes les 15 min (propriétaire)
     announcement_impacts: [High]   # annonces « majeures » du calendrier
@@ -129,6 +134,8 @@ analysts:
     resistance_lookback: 50        # résistance / support = extrême des 50 dernières bougies
   risk:
     max_open_risk_pct: 5.0
+    group_risk_pct: {crypto: 2.0}  # CDC V3 : BTC, ETH et SOL = un seul pari
+    max_currency_risk_pct: 2.0     # CDC V3 : risque net par devise (forex et or)
     max_correlated_positions: 2
     loss_streak_market: 3
     loss_streak_market_pause_h: 24
@@ -208,6 +215,7 @@ engine:
   equity_save_minutes: 5           # A7 : capital journalisé toutes les 5 min (/pret : coupures)
   signal_max_age_minutes: 15       # M6 : signal périmé (robot en retard) -> pas d'entrée
   ignored_balance_max_usdt: 0.5    # reste non reconnu ignoré jusqu'à 0,50 $, au-delà : pause
+  require_admissible: false        # true : aucune position réelle sans validation V3 réussie
   owner_validation: true           # true : le robot propose, le propriétaire ouvre d'un clic
   proposal_valid_minutes: 60       # durée de validité d'une proposition (après la clôture)
 

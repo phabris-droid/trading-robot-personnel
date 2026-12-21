@@ -97,7 +97,7 @@ def test_isolated_aberrant_read_triggers_nothing(br):
 def test_drop_confirmed_on_next_cycle_triggers(br):
     br.update_equity("binance", 100.0)
     assert br.update_equity("binance", 80.0) == ["lecture_a_confirmer"]
-    assert set(br.update_equity("binance", 80.0)) == {"pause_jour", "regle1", "plancher"}
+    assert set(br.update_equity("binance", 80.0)) == {"pause_jour", "pause_semaine", "regle1", "plancher"}
 
 
 def test_isolated_spike_does_not_inflate_the_peak(br):

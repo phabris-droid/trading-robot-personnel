@@ -30,7 +30,8 @@ NO_PREVIEW = LinkPreviewOptions(is_disabled=True)
 
 HELP = ("/statut /positions /trades /pnl /vie /rapport /news /agenda /audit /pret "
         "/pause /reprendre /urgence (puis taper ARRÊT sous 60 s) "
-        "/ouvrir <actif> [achat|vente] /valider <S…> (puis /confirmer sous 60 s)")
+        "/ouvrir <actif> [achat|vente] /valider <S…> (puis /confirmer sous 60 s) "
+        "/strategies /risque /conseillers /suspendre <stratégie> /reactiver <stratégie> <note>")
 SIDES = {"achat": "buy", "buy": "buy", "vente": "sell", "sell": "sell"}
 URGENCE_WORDS = {"arrêt", "arret"}       # même confirmation que le tableau de bord (D2)
 
@@ -51,7 +52,8 @@ def split_message(text: str, limit: int = TELEGRAM_LIMIT) -> list[str]:
 class Commands:
     def __init__(self, engine, owner_chat_id: str | int, news=None, ai=None,
                  audits_dir: str = "data/audits", validation_path: str = "data/validation.json",
-                 clock: Callable[[], float] = time.time):
+                 clock: Callable[[], float] = time.time, pin: str = ""):
+        self.pin = pin.strip()           # code exigé par /urgence (vide = non exigé)
         self.engine = engine
         self.owner = str(owner_chat_id)
         self.news, self.ai = news, ai
@@ -111,10 +113,22 @@ class Commands:
             e.resume_entries()
             reply = ("Reprise refusée : arrêt d'urgence en cours." if e.control["emergency"]
                      else "Entrées reprises.")
+        elif cmd == "/urgence" and self.pin and args[:1] != [self.pin]:
+            reply = "Code requis : /urgence <code>."
         elif cmd == "/urgence":
             self._urgence_requested_at = now
             reply = ("⚠️ ARRÊT D'URGENCE : fermer TOUTES les positions au prix du marché ? "
                      f"Tapez ARRÊT dans les {CONFIRM_WINDOW_S} secondes pour confirmer.")
+        elif cmd == "/strategies":
+            reply = reports.strategies_message(e)
+        elif cmd == "/risque":
+            reply = reports.risk_message(e)
+        elif cmd == "/conseillers":
+            reply = reports.advisors_message(e, now)
+        elif cmd == "/suspendre":
+            reply = e.suspend_strategy(args[0] if args else "", "demande du propriétaire")
+        elif cmd == "/reactiver":
+            reply = e.reactivate_strategy(args[0] if args else "", " ".join(args[1:]))
         elif cmd == "/ouvrir":
             if not args:
                 reply = "Usage : /ouvrir <actif> [achat|vente] — ex. /ouvrir EURUSD vente"

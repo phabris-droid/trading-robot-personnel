@@ -131,6 +131,20 @@ MIGRATIONS: list[str] = [
     ALTER TABLE orders ADD COLUMN target REAL;
     ALTER TABLE orders ADD COLUMN strategy TEXT NOT NULL DEFAULT '';
     """,
+    # v5 : résultat de chaque trade en multiples de R (CDC V3 §8)
+    """
+    CREATE TABLE trade_stats (
+        position_id TEXT PRIMARY KEY,
+        market TEXT NOT NULL,
+        strategy TEXT NOT NULL,
+        risk REAL NOT NULL,
+        r_multiple REAL NOT NULL,
+        mae_r REAL NOT NULL,
+        mfe_r REAL NOT NULL,
+        slippage_r REAL,
+        ts INTEGER NOT NULL
+    );
+    """,
 ]
 SCHEMA_VERSION = len(MIGRATIONS)
 
@@ -458,6 +472,29 @@ class Journal:
             (position_id, platform, market, side, qty, entry, exit_price, pnl, fees,
              self._now()),
             critical=True))
+
+    def save_trade_stats(self, position_id: str, market: str, strategy: str, risk: float,
+                         r_multiple: float, mae_r: float, mfe_r: float,
+                         slippage_r: float | None) -> None:
+        _check_finite(risk=risk, r_multiple=r_multiple, mae_r=mae_r, mfe_r=mfe_r)
+        if slippage_r is not None:              # prix attendu inconnu : glissement non mesuré
+            _check_finite(slippage_r=slippage_r)
+        self._write(_Op(
+            "INSERT INTO trade_stats (position_id, market, strategy, risk, r_multiple, mae_r, "
+            "mfe_r, slippage_r, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT(position_id) DO NOTHING",
+            (position_id, market, strategy, risk, r_multiple, mae_r, mfe_r, slippage_r,
+             self._now()),
+            critical=True))
+
+    def blocked_counts(self, since_ts: float) -> dict[str, int]:
+        rows = self._read("SELECT advisor, COUNT(*) AS n FROM decisions WHERE blocked=1 AND "
+                          "created_ts >= ? GROUP BY advisor", (int(since_ts),))
+        return {r["advisor"]: r["n"] for r in rows}
+
+    def trade_stats(self) -> list[dict]:
+        """Du plus ancien au plus récent."""
+        return self._read("SELECT * FROM trade_stats ORDER BY ts, rowid")
 
     def set_protection(self, position_id: str, ref: str) -> None:
         """Référence du stop chez la plateforme (ex. listClientOrderId de l'OCO)."""

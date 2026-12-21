@@ -338,9 +338,14 @@ class NewsWatch(Advisor):
             raise RuntimeError("calendrier économique non relu depuis trop longtemps "
                                "(veille figée ou source en panne)")
         if self.cache is not None:
-            v = self._calendar(ctx) or self._news(ctx)
+            v = self._calendar(ctx)
             if v:
                 return v
+            headline = self._news(ctx)
+            if headline and self.cfg.headlines_shadow:
+                ctx.analyses["actualite_ombre"] = headline.reason      # mesurée, non bloquante
+            elif headline:
+                return headline
         return self._shock(ctx) or Verdict(self.name, False)
 
     def _calendar(self, ctx: AdvisorContext) -> Verdict | None:

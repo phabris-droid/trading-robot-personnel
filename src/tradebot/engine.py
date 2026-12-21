@@ -34,6 +34,7 @@ from typing import Any
 
 from tradebot.brokers.base import PositionInconsistent
 from tradebot.analysts import event_report
+from tradebot import performance
 from tradebot.analysts.base import AdvisorContext, run_chain
 from tradebot.analysts.geopolitics import safe_title
 from tradebot.analysts.news_watch import ALERT_AFTER_FAILURES
@@ -43,6 +44,7 @@ from tradebot.journal import EVENT_LEVELS, Journal, JournalUnavailable
 from tradebot.logs import log
 from tradebot.risk import rules
 from tradebot.risk.breakers import FOREX_PLATFORMS, Breakers, utc_day, utc_midnight
+from tradebot.performance import SUSPENSIONS_KEY
 from tradebot.risk.sizing import position_size
 from tradebot.strategies.base import Signal
 from tradebot.strategies.indicators import atr
@@ -98,6 +100,7 @@ class Engine:
         self._pending_checked = False             # T3 : ordres « pending » d'avant l'arrêt
         self._equity_ts: dict[str, float] = {}   # T8 : heure de la dernière lecture confirmée
         self.validation_path = VALIDATION_PATH     # verdicts de la validation historique
+        self.pipeline_path = performance.PIPELINE_PATH   # validation V3
         self._seen: dict[str, int] = {}          # dernière bougie vue (copie mémoire)
         self._last_alerts: dict[str, str] = {}
         self._rule_checked: dict[str, int] = {}   # D2 : dernière bougie testée par cause
@@ -383,6 +386,7 @@ class Engine:
                 if status == "replaced":
                     self.alert("warning", f"{row['market']} : stop reposé chez la plateforme")
                     self._save_protection(row, broker)
+                self._track(row, broker)
                 if self._trail(row, broker) == "closed_by_platform":
                     continue                        # constaté et enregistré au cycle suivant
                 reason = self._exit_reason(row, broker)
@@ -396,6 +400,122 @@ class Engine:
                 self.alert("error", f"{row['market']} : gestion de la position impossible "
                                     f"({type(exc).__name__}: {exc})", key=f"pos:{row['id']}")
                 self._software_stop(row, broker)
+
+    # --- mesure en R, suspension des stratégies (CDC V3 §5, §8) ------------------------------
+
+    def _track(self, row: dict, broker, price: float | None = None) -> dict:
+        """Risque de départ (R) et pires / meilleurs prix vus pendant la vie de la position
+        (relevés à chaque cycle : approximation). Ne gêne JAMAIS la gestion de la position."""
+        state: dict = {}
+        with suppress(Exception):
+            key = f"r:{row['id']}"
+            state = json.loads(self._j("get_state", key) or "{}")
+            if not state:
+                state = {"risk": abs(float(row["entry"]) - float(row["stop"])),
+                         "low": float(row["entry"]), "high": float(row["entry"])}
+            if price is None:
+                bid, ask = broker.quote(row["market"])
+                price = bid if row["side"] == "buy" else ask
+            state["low"], state["high"] = min(state["low"], price), max(state["high"], price)
+            self._j("set_state", key, json.dumps(state))
+        return state
+
+    def _record_stats(self, row: dict, broker, exit_price: float, pnl: float) -> None:
+        with suppress(Exception):
+            state = self._track(row, broker, exit_price)
+            risk = float(state.get("risk") or 0)
+            if risk <= 0:
+                return
+            entry, buy = float(row["entry"]), row["side"] == "buy"
+            worst, best = ((state["low"], state["high"]) if buy
+                           else (state["high"], state["low"]))
+            sign = 1 if buy else -1
+            expected = self._j("get_state", f"expected:{row.get('client_id', '')}")
+            slip = sign * (entry - float(expected)) / risk if expected else None
+            self._j("save_trade_stats", row["id"], row["market"], row.get("strategy", ""), risk,
+                    pnl / (risk * row["qty"]), sign * (worst - entry) / risk,
+                    sign * (best - entry) / risk, slip)
+            self._check_suspension(row.get("strategy", ""), row.get("market", ""))
+
+    def suspensions(self) -> dict[str, str]:
+        """Stratégies suspendues : {nom: raison}. Journal illisible : liste vide (les autres
+        protections bloquent déjà les entrées sans journal)."""
+        try:
+            return dict(json.loads(self._j("get_state", SUSPENSIONS_KEY) or "{}"))
+        except (ValueError, TypeError):
+            return {}
+
+    def _suspension_key(self, name: str) -> str | None:
+        """« strategie » (tous ses marchés) ou « strategie@MARCHE » ; None si inconnu."""
+        strategy, _, symbol = name.strip().partition("@")
+        strategy, symbol = strategy.lower(), symbol.upper()
+        if strategy not in REGISTRY:
+            return None
+        if not symbol:
+            return strategy
+        known = any(m.symbol == symbol and m.strategy == strategy for m in self.settings.markets)
+        return f"{strategy}@{symbol}" if known else None
+
+    def suspend_strategy(self, name: str, reason: str) -> str:
+        key = self._suspension_key(name)
+        if key is None:
+            return (f"Stratégie inconnue. Choix : {', '.join(REGISTRY)}, ou stratégie@MARCHÉ "
+                    "pour un seul marché.")
+        current = self.suspensions()
+        current[key] = reason
+        self._j("set_state", SUSPENSIONS_KEY, json.dumps(current))
+        self._j("log_event", "warning", f"stratégie {key} suspendue : {reason}")
+        return f"Stratégie {key} suspendue : {reason}. Les positions ouvertes restent gérées."
+
+    def reactivate_strategy(self, name: str, note: str) -> str:
+        key = self._suspension_key(name) or name
+        current = self.suspensions()
+        # « breakout » lève aussi les suspensions marché par marché de cette stratégie
+        found = [k for k in current if k == key or k.startswith(f"{key}@")]
+        if not found:
+            return f"{key} n'est pas suspendue."
+        if len(note.strip()) < 5:
+            return "Une note est obligatoire : /reactiver <stratégie> <pourquoi>."
+        for k in found:
+            del current[k]
+            # la mesure repart d'ici : sans cela la même baisse la suspendrait aussitôt
+            self._j("set_state", f"suspension_depart:{k}", str(int(self._clock())))
+        self._j("set_state", SUSPENSIONS_KEY, json.dumps(current))
+        self._j("log_event", "warning", f"stratégie {key} réactivée : {note.strip()}")
+        return f"Stratégie {key} réactivée."
+
+    def _check_suspension(self, strategy: str, symbol: str) -> None:
+        """Une stratégie est jugée marché par marché : les pertes de BTC ne coupent pas l'or."""
+        key = f"{strategy}@{symbol}"
+        current = self.suspensions()
+        if strategy not in REGISTRY or strategy in current or key in current:
+            return
+        since = max(float(self._j("get_state", f"suspension_depart:{k}") or 0)
+                    for k in (strategy, key))
+        rows = [r for r in self._j("trade_stats") or []
+                if r["strategy"] == strategy and r["market"] == symbol and r["ts"] > since]
+        report = performance.load_pipeline(self.pipeline_path).get((symbol, strategy)) or {}
+        envelope = report.get("monte_carlo") if report.get("verdict") == "ADMISSIBLE" else None
+        reason = performance.breach([r["r_multiple"] for r in rows], envelope,
+                                    self.settings.risk.suspend_drawdown_r)
+        if reason:
+            self.suspend_strategy(key, reason)
+            self.alert("critical", f"stratégie {key} SUSPENDUE : {reason}")
+
+    def _strategy_block(self, symbol: str) -> str | None:
+        """Raison de refuser une entrée à cause de la stratégie du marché."""
+        market = next((m for m in self.settings.markets if m.symbol == symbol), None)
+        if market is None:
+            return None
+        current = self.suspensions()
+        reason = current.get(market.strategy) or current.get(f"{market.strategy}@{symbol}")
+        if reason:
+            return f"stratégie {market.strategy} suspendue : {reason}"
+        if self.settings.mode == "live" and self.settings.engine.require_admissible:
+            report = performance.load_pipeline(self.pipeline_path).get((symbol, market.strategy))
+            if not report or report.get("verdict") != "ADMISSIBLE":
+                return "stratégie non admissible (validation V3) : pas de position réelle"
+        return None
 
     def _software_stop(self, row: dict, broker) -> None:
         """Audit trading n° 6 : même quand la vérification du stop chez la plateforme échoue,
@@ -518,6 +638,7 @@ class Engine:
         sign = 1 if row["side"] == "buy" else -1
         fees = (row["entry"] + exit_price) * row["qty"] * self._fee_rate(row["platform"])
         pnl = sign * (exit_price - row["entry"]) * row["qty"] - fees
+        self._record_stats(row, broker, exit_price, pnl)
         self._j("close_position", row["id"], exit_price, reason)
         self._j("save_trade", row["id"], row["platform"], row["market"], row["side"],
                 row["qty"], row["entry"], exit_price, pnl, fees)
@@ -643,6 +764,10 @@ class Engine:
         symbol = market.symbol
         if self.journal is None:                  # jamais d'ordre sans journal
             return
+        with suppress(Exception):                 # prix attendu : mesure du glissement
+            bid, ask = broker.quote(symbol)
+            self._j("set_state", f"expected:{symbol[:12]}-{last_ts}",
+                    str(ask if sig.side == "buy" else bid))
         result = open_trade(self.journal, broker, market.platform, symbol, sig.side, qty,
                             sig.stop, sig.target, f"{symbol[:12]}-{last_ts}",
                             strategy=market.strategy, alert=self.alert)
@@ -788,6 +913,9 @@ class Engine:
         # (rentable sur 12 mois, frais compris) est tradé ; en démo, tout continue
         # 14 déc. (propriétaire) : le verdict ne bloque plus, ni en validation ni en mode
         # autonome (décision explicite) ; il reste affiché et signalé à l'ouverture
+        blocked = self._strategy_block(symbol)
+        if blocked:
+            return blocked
         warning = self._validation_warning(symbol)
         if warning and not self.settings.engine.owner_validation:
             return f"marché non validé en mode réel ({warning})"
@@ -817,6 +945,12 @@ class Engine:
                 self.alert("critical", f"{platform} : perte du jour >= "
                                        f"{self.settings.risk.daily_loss_pct:g} %, entrées en "
                                        "pause jusqu'à demain (UTC)")
+            elif ev == "pause_semaine":
+                self.alert("critical", f"{platform} : perte de la semaine >= "
+                                       f"{self.settings.risk.weekly_loss_pct:g} %, entrées en "
+                                       "pause jusqu'à lundi (UTC)")
+            elif ev == "reprise_semaine":
+                self.alert("info", f"{platform} : nouvelle semaine, entrées reprises")
             elif ev == "reprise_jour":
                 self.alert("info", f"{platform} : nouveau jour UTC, entrées reprises")
             elif ev == "regle1":
@@ -1438,7 +1572,9 @@ class Engine:
         r = self.settings.risk
         fee_rt = 2 * self._fee_rate(market.platform) * price
         return position_size(equity, price, sig.stop, ask - bid, fee_rt,
-                             risk_pct=r.risk_per_trade_pct, max_pos_pct=r.max_position_pct,
+                             risk_pct=r.risk_per_trade_pct
+                             * self.breakers.size_multiplier(market.platform),
+                             max_pos_pct=r.max_position_pct,
                              min_qty=min_qty, small_account_max_pct=r.small_account_max_risk_pct,
                              max_spread_to_stop=r.max_spread_to_stop, leverage=leverage)
 
@@ -1690,14 +1826,16 @@ class Engine:
             equity_24h=[e["value"] for e in history], open_rows=self._open_rows(),
             trades=self._j("recent_trades", 50) or [],
             risk_pct=risk_pct)
-        verdicts = run_chain(self.analysts, ctx, live=self.settings.mode == "live")
+        verdicts = run_chain(self.analysts, ctx, live=self.settings.mode == "live",
+                             shadow=set(self.settings.analysts.shadow))
         for v in verdicts:
-            self._j("save_decision", market.symbol, candle_ts, v.advisor, v.blocked,
+            self._j("save_decision", market.symbol, candle_ts,
+                    f"{v.advisor} (ombre)" if v.shadow else v.advisor, v.blocked,
                     v.reason or ("refus" if v.blocked else ""))
         # 14 déc. (propriétaire) : l'avis de chaque assistant part sur Telegram
         self._alert_out("info", self._advice_message(market, sig, verdicts, ctx.analyses))
         last = verdicts[-1] if verdicts else None
-        if last is not None and last.blocked:
+        if last is not None and last.blocked and not last.shadow:
             self.alert("info", f"{market.symbol} : entrée bloquée par {last.advisor} — "
                                f"{last.reason}")
             return True
@@ -1714,7 +1852,8 @@ class Engine:
             v = verdicts[n]
             reason = safe_title(v.reason) if v.reason else ("refus" if v.blocked else
                                                             "pas d'objection")
-            lines.append(f"{'❌' if v.blocked else '✅'} {label} : {reason}")
+            mark = "👁 (ombre, sans blocage)" if v.shadow else "❌" if v.blocked else "✅"
+            lines.append(f"{mark} {label} : {reason}")
         shown = [f"{FIGURE_LABELS[k]} {figures[k]}" for k in FIGURE_LABELS
                  if figures.get(k) is not None]
         if shown:
