@@ -7,7 +7,7 @@ avec 100 $ par plateforme quand `/pret` affiche PRÊT (cahier des charges, secti
 > Le robot ne garantit aucun gain. Les CFD sont des produits à effet de levier ;
 > la majorité des comptes particuliers y perdent de l'argent.
 
-## État au 20 décembre 2026 (à lire en premier)
+## État au 21 décembre 2026 (à lire en premier)
 
 **En ligne** (mode réel, autonome, mais **en pause**, aucun trade depuis le début) : le robot voit un
 capital Binance de 0 $ parce que l'argent est dans Earn, donc la règle « plancher » bloque toutes
@@ -20,9 +20,15 @@ trade sur Binance en 1 h, 3 à 4 % en 1 jour). Essayés sans succès : bougies d
 modèle d'apprentissage filtrant les signaux (3 versions, 7 méthodes), stratégie de Fibonacci.
 Seule piste restante, non prouvée : la cassure en bougies d'**1 jour** sur crypto (+9 % du risque
 par trade sur 13 cryptos non utilisées pour la trouver, mais 31 chances sur 100 que ce soit du
-hasard). **Ne pas engager d'argent réel avant la fin de l'essai à blanc ci-dessous.**
+hasard). Verdict complet : **non démontré** (`research/RAPPORT_FINAL.md`). L'essai à blanc ci-dessous
+vérifie la mécanique, il ne peut pas prouver la rentabilité.
 
-**Prêt sur `dev`, non mis en ligne** (658 tests locaux, ruff et mypy propres ; à passer en CI) :
+**Ce qui tourne** (constat du 21 déc., `docs/DECISIONS.md`) : la branche `prod`, soit `dev` `98a255e`
+du 14 déc. Sans garde-fou de rentabilité, et un virement vers Earn y compte comme une perte.
+
+**Prêt sur la branche `revue-quant-2026-12`, ni poussé ni mis en ligne** (664 tests locaux, ruff et
+mypy propres ; la CI n'a jamais tourné dessus) : garde-fou de rentabilité actif
+(`require_admissible: true`), retrait vers Earn qui ne déclenche plus le plancher,
 perte maximale par semaine de 6 %, plafonds de risque (groupe crypto 2 %, devise nette 2 %), taille
 réduite en baisse du capital, suspension automatique d'une stratégie **marché par marché**,
 statistiques par trade (R, MAE, MFE, glissement), pipeline de validation V3 en 7 étapes,
@@ -120,7 +126,7 @@ dev (travail, tests, démo) ──mise en ligne──▶ prod ──▶ CI ─�
 |---------|------|----------|
 | `main`  | vide, non utilisée | aucun |
 | `dev`   | travail et tests | `CI` (ci-dessous), à chaque push |
-| `prod`  | ce qui est en ligne — **vide tant qu'aucune mise en ligne n'est décidée** | `CD prod` : CI → image construite une fois, démarrée et analysée → publiée par empreinte → VPS → `/health`, retour arrière automatique si KO |
+| `prod`  | ce qui est en ligne (depuis le 14 déc. 2026 : `dev` `98a255e`) | `CD prod` : CI → image construite une fois, démarrée et analysée → publiée par empreinte → VPS → `/health`, retour arrière automatique si KO |
 
 ### Ce que vérifie la CI (5 étapes, tout est bloquant)
 
