@@ -6,3 +6,6 @@ useDefault = true
 description = "Exemple PUBLIC de la documentation Binance (signature HMAC-SHA256), pas une clé réelle"
 regexTarget = "match"
 regexes = ['''NhqPtmdSJYdKjVHjA7PZj4Mge3R5YNiP1e3UZjInClVN65XAbvqqM6A7H5fATj0j''']
+# Manifeste des données de recherche : empreintes sha256 de fichiers publics (64 caractères
+# hexadécimaux pris à tort pour une clé), aucun secret.
+paths = ['''research/MANIFESTE_DONNEES\.json''']
