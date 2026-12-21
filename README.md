@@ -1,4 +1,4 @@
-# tradebot — Robot de trading crypto & forex (V2)
+# tradebot — Robot de trading crypto & forex (V2, V3 en cours)
 
 Robot qui trade 24 h/24 la crypto sur **Binance spot** et le forex/or sur **Capital.com (CFD)**,
 en bougies de 1 h, depuis le VPS LWS (213.156.135.38). Démarrage en **démo**, passage en **réel**
@@ -6,6 +6,39 @@ avec 100 $ par plateforme quand `/pret` affiche PRÊT (cahier des charges, secti
 
 > Le robot ne garantit aucun gain. Les CFD sont des produits à effet de levier ;
 > la majorité des comptes particuliers y perdent de l'argent.
+
+## État au 20 décembre 2026 (à lire en premier)
+
+**En ligne** (mode réel, autonome, mais **en pause**, aucun trade depuis le début) : le robot voit un
+capital Binance de 0 $ parce que l'argent est dans Earn, donc la règle « plancher » bloque toutes
+les entrées. La clé Binance est en lecture seule et le compte Capital.com est à 0 $.
+
+**Rien n'est prouvé sur sa rentabilité.** Rejoué sur 5 ans (nov. 2021 – déc. 2026, mêmes frais
+que le réel), le robot ne gagne pas : aucune des 3 stratégies n'est rentable sur ses 6 marchés
+en bougies d'1 h, après frais. Les frais dépassent le gain avant frais (15 à 23 % du risque par
+trade sur Binance en 1 h, 3 à 4 % en 1 jour). Essayés sans succès : bougies de 4 h et d'1 jour,
+modèle d'apprentissage filtrant les signaux (3 versions, 7 méthodes), stratégie de Fibonacci.
+Seule piste restante, non prouvée : la cassure en bougies d'**1 jour** sur crypto (+9 % du risque
+par trade sur 13 cryptos non utilisées pour la trouver, mais 31 chances sur 100 que ce soit du
+hasard). **Ne pas engager d'argent réel avant la fin de l'essai à blanc ci-dessous.**
+
+**Prêt sur `dev`, non mis en ligne** (658 tests locaux, ruff et mypy propres ; à passer en CI) :
+perte maximale par semaine de 6 %, plafonds de risque (groupe crypto 2 %, devise nette 2 %), taille
+réduite en baisse du capital, suspension automatique d'une stratégie **marché par marché**,
+statistiques par trade (R, MAE, MFE, glissement), pipeline de validation V3 en 7 étapes,
+commandes Telegram `/strategies /risque /conseillers /suspendre /reactiver`, titres d'actualité
+mesurés sans bloquer (`headlines_shadow`), conseiller IA en observation seulement.
+
+**Essai à blanc** (argent fictif, aucun ordre, hors dépôt, dossier `essai_a_blanc/` à côté de
+`tradebot/`) : `tout_seconde.py` suit les 6 marchés, la cassure en 1 jour (deux versions) et ETH
+avec modèle, chaque seconde, page <http://127.0.0.1:8766>. Une surveillance Windows le relance s'il
+s'arrête et écrit un bilan chaque matin à 8 h dans `essai_a_blanc/bilans/dernier_bilan.md`.
+Une version serveur prête (Docker, séparée du robot) est dans `essai_a_blanc/vps/` ; elle n'est pas
+installée. Conclure demande au moins 30 trades fermés, donc plusieurs mois.
+
+Les mesures sur 5 ans sont rejouables avec les scripts de `research/` (méthode, hypothèses de coûts,
+registre de tous les essais, tests : voir `research/README.md`). Les données de prix, elles, sont dans
+`donnees_5_ans/`, hors dépôt ; `research/MANIFESTE_DONNEES.json` en donne l'empreinte.
 
 ## Arborescence
 
@@ -17,6 +50,8 @@ tradebot/
 │   ├── settings.py             # chargement + validation stricte de config.yaml et .env
 │   ├── engine.py               # boucle principale (cycle, bougie clôturée, arrêt propre SIGTERM)
 │   ├── journal.py              # SQLite : tradebot_demo.db / tradebot_live.db
+│   ├── pipeline.py             # validation V3 en 7 étapes (walk-forward, Monte Carlo, registre d'essais)
+│   ├── performance.py          # R par trade, baisse maximale, suspension d'une stratégie
 │   ├── scheduler.py            # rapport 7 h UTC, audit dimanche 18 h UTC, chien de garde
 │   ├── brokers/                # Binance (HMAC) et Capital.com (CST + X-SECURITY-TOKEN)
 │   ├── strategies/             # trend_ema, mean_reversion, breakout + indicateurs
@@ -27,6 +62,7 @@ tradebot/
 ├── scripts/validate_markets.py # validation historique 12 mois (PF ≥ 1,1, ≥ 20 trades)
 ├── scripts/backtest.py
 ├── deploy/                     # harden_vps.sh, audit_vps.sh, install_systemd.sh, Caddyfile
+├── research/                   # recherche de rentabilité, jamais importée par le robot (voir son README)
 ├── tests/                      # pytest (réseau simulé, aucun vrai compte)
 ├── data/                       # bases SQLite, audits/, sauvegardes (seul dossier inscriptible)
 ├── Dockerfile
