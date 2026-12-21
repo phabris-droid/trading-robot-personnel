@@ -1,0 +1,12 @@
+période : 2025-01-01 -> 2026-11-30 ; candidate : V1
+candidate V1                         +1.7 %/an (+1.7 $ sur 100 $)  pire baisse  0.3 %  Sharpe +10.96
+frais et glissement doublés          +1.4 %/an (+1.4 $ sur 100 $)  pire baisse  0.4 %  Sharpe +8.05
+acheter-et-garder BTC               -21.0 %/an (-21.0 $ sur 100 $)  pire baisse 53.0 %  Sharpe -0.33
+panier des 20 (égales)              -64.3 %/an (-64.3 $ sur 100 $)  pire baisse 88.8 %  Sharpe -1.08
+Earn : +2 à +5 %/an (2 à 5 $)
+2025 : +2.2 % ; 2026 : +1.0 %
+BTC au-dessus de sa moyenne 200 j : +2.4 %/an ; en dessous : +0.9 %/an
+- plus de 5 % par an : NON
+- pire baisse de 10 % au plus : oui
+- positif avec frais doublés : oui
+PISTE REJETÉE
