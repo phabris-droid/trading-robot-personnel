@@ -1,0 +1,587 @@
+{
+ "n_signaux_total": 694,
+ "journal": {
+  "M1": [
+   {
+    "annee": 2022,
+    "n_train": 326,
+    "n_test": 66,
+    "taux_train": 0.5122699386503068,
+    "choix": {
+     "C": 0.01
+    },
+    "pertes_cv": [
+     0.7518,
+     0.8563,
+     0.9442
+    ]
+   },
+   {
+    "annee": 2023,
+    "n_train": 396,
+    "n_test": 148,
+    "taux_train": 0.4722222222222222,
+    "choix": {
+     "C": 0.01
+    },
+    "pertes_cv": [
+     0.7545,
+     0.8262,
+     0.8733
+    ]
+   },
+   {
+    "annee": 2024,
+    "n_train": 530,
+    "n_test": 150,
+    "taux_train": 0.47735849056603774,
+    "choix": {
+     "C": 0.01
+    },
+    "pertes_cv": [
+     0.6967,
+     0.722,
+     0.7415
+    ]
+   }
+  ],
+  "M2": [
+   {
+    "annee": 2022,
+    "n_train": 326,
+    "n_test": 66,
+    "taux_train": 0.5122699386503068,
+    "choix": {
+     "feuille": 60,
+     "iter": 50
+    },
+    "pertes_cv": [
+     0.7133,
+     0.7414,
+     0.7845,
+     0.7086,
+     0.7363,
+     0.7609
+    ]
+   },
+   {
+    "annee": 2023,
+    "n_train": 396,
+    "n_test": 148,
+    "taux_train": 0.4722222222222222,
+    "choix": {
+     "feuille": 60,
+     "iter": 50
+    },
+    "pertes_cv": [
+     0.7513,
+     0.7673,
+     0.7833,
+     0.7512,
+     0.7734,
+     0.7886
+    ]
+   },
+   {
+    "annee": 2024,
+    "n_train": 530,
+    "n_test": 150,
+    "taux_train": 0.47735849056603774,
+    "choix": {
+     "feuille": 60,
+     "iter": 50
+    },
+    "pertes_cv": [
+     0.7177,
+     0.7296,
+     0.754,
+     0.7138,
+     0.7246,
+     0.7375
+    ]
+   }
+  ]
+ },
+ "configs": {
+  "M1-A": {
+   "modele": "M1",
+   "politique": "A",
+   "n_acceptes": 218,
+   "n_signaux": 364,
+   "regle": {
+    "normal": {
+     "gain": 22.70558048763155,
+     "par_an": 7.573710751696278,
+     "baisse": 8.647906503988068,
+     "rapport": 0.8757854572321736
+    },
+    "double": {
+     "gain": 20.050595520573268,
+     "par_an": 6.688109601725467,
+     "baisse": 8.951532984318291,
+     "rapport": 0.7471468421601088
+    }
+   },
+   "modele_res": {
+    "normal": {
+     "gain": 27.013622971725624,
+     "par_an": 9.01070848440437,
+     "baisse": 7.894500231459077,
+     "rapport": 1.141390616279581
+    },
+    "double": {
+     "gain": 24.54593371098028,
+     "par_an": 8.187581998114656,
+     "baisse": 8.341066729743275,
+     "rapport": 0.9815989085567064
+    }
+   },
+   "hasard": {
+    "part_gain_battu": 0.833,
+    "part_rapport_battu": 0.8707
+   },
+   "calibration": {
+    "brier": 0.2649087525090331,
+    "brier_constante": 0.25077846260768677,
+    "pente": -0.10482393434534255,
+    "fiabilite": {
+     "n": [
+      73,
+      73,
+      72,
+      73,
+      73
+     ],
+     "p_prevue": [
+      0.381,
+      0.451,
+      0.498,
+      0.55,
+      0.672
+     ],
+     "taux_reel": [
+      0.452,
+      0.438,
+      0.5,
+      0.438,
+      0.425
+     ]
+    }
+   },
+   "stabilite": {
+    "annees_ok": 2,
+    "phases_ok": false,
+    "par_annee": {
+     "modele": {
+      "2022": -1.36,
+      "2023": 18.55,
+      "2024": 9.83
+     },
+     "regle": {
+      "2022": -1.36,
+      "2023": 20.07,
+      "2024": 4.0
+     }
+    },
+    "par_phase": {
+     "modele": {
+      "0": 3.43,
+      "1": 23.59
+     },
+     "regle": {
+      "0": 4.42,
+      "1": 18.28
+     }
+    }
+   },
+   "significativite": {
+    "p_brut": 0.2852,
+    "p_corrigee": 1.0,
+    "n_variantes": 138
+   },
+   "criteres": {
+    "1_gain": true,
+    "2_hasard": false,
+    "3_calibration": false,
+    "4_stabilite": false,
+    "5_significativite": false,
+    "6_earn": true,
+    "7_echantillon": true,
+    "8_fuite": true
+   },
+   "tous_passes": false
+  },
+  "M1-B": {
+   "modele": "M1",
+   "politique": "B",
+   "n_acceptes": 218,
+   "n_signaux": 364,
+   "regle": {
+    "normal": {
+     "gain": 22.70558048763155,
+     "par_an": 7.573710751696278,
+     "baisse": 8.647906503988068,
+     "rapport": 0.8757854572321736
+    },
+    "double": {
+     "gain": 20.050595520573268,
+     "par_an": 6.688109601725467,
+     "baisse": 8.951532984318291,
+     "rapport": 0.7471468421601088
+    }
+   },
+   "modele_res": {
+    "normal": {
+     "gain": 30.262567619578277,
+     "par_an": 10.094431801873029,
+     "baisse": 8.713250556898686,
+     "rapport": 1.1585150382116347
+    },
+    "double": {
+     "gain": 27.41494150328478,
+     "par_an": 9.144572953492938,
+     "baisse": 9.211190997695596,
+     "rapport": 0.992767705694158
+    }
+   },
+   "hasard": {
+    "part_gain_battu": 0.7879,
+    "part_rapport_battu": 0.8762
+   },
+   "calibration": {
+    "brier": 0.2649087525090331,
+    "brier_constante": 0.25077846260768677,
+    "pente": -0.10482393434534255,
+    "fiabilite": {
+     "n": [
+      73,
+      73,
+      72,
+      73,
+      73
+     ],
+     "p_prevue": [
+      0.381,
+      0.451,
+      0.498,
+      0.55,
+      0.672
+     ],
+     "taux_reel": [
+      0.452,
+      0.438,
+      0.5,
+      0.438,
+      0.425
+     ]
+    }
+   },
+   "stabilite": {
+    "annees_ok": 3,
+    "phases_ok": true,
+    "par_annee": {
+     "modele": {
+      "2022": -0.81,
+      "2023": 20.07,
+      "2024": 11.0
+     },
+     "regle": {
+      "2022": -1.36,
+      "2023": 20.07,
+      "2024": 4.0
+     }
+    },
+    "par_phase": {
+     "modele": {
+      "0": 4.6,
+      "1": 25.66
+     },
+     "regle": {
+      "0": 4.42,
+      "1": 18.28
+     }
+    }
+   },
+   "significativite": {
+    "p_brut": 0.1862,
+    "p_corrigee": 0.9999999999995518,
+    "n_variantes": 138
+   },
+   "criteres": {
+    "1_gain": true,
+    "2_hasard": false,
+    "3_calibration": false,
+    "4_stabilite": true,
+    "5_significativite": false,
+    "6_earn": true,
+    "7_echantillon": true,
+    "8_fuite": true
+   },
+   "tous_passes": false
+  },
+  "M2-A": {
+   "modele": "M2",
+   "politique": "A",
+   "n_acceptes": 131,
+   "n_signaux": 364,
+   "regle": {
+    "normal": {
+     "gain": 22.70558048763155,
+     "par_an": 7.573710751696278,
+     "baisse": 8.647906503988068,
+     "rapport": 0.8757854572321736
+    },
+    "double": {
+     "gain": 20.050595520573268,
+     "par_an": 6.688109601725467,
+     "baisse": 8.951532984318291,
+     "rapport": 0.7471468421601088
+    }
+   },
+   "modele_res": {
+    "normal": {
+     "gain": -4.132362642602871,
+     "par_an": -1.3783976759915058,
+     "baisse": 14.389575128083663,
+     "rapport": -0.09579140896949292
+    },
+    "double": {
+     "gain": -5.586849524561373,
+     "par_an": -1.863558711274924,
+     "baisse": 14.856799003293048,
+     "rapport": -0.125434739398565
+    }
+   },
+   "hasard": {
+    "part_gain_battu": 0.0275,
+    "part_rapport_battu": 0.0299
+   },
+   "calibration": {
+    "brier": 0.2636738156294951,
+    "brier_constante": 0.25077846260768677,
+    "pente": -0.6569248969722343,
+    "fiabilite": {
+     "n": [
+      77,
+      69,
+      72,
+      75,
+      71
+     ],
+     "p_prevue": [
+      0.414,
+      0.432,
+      0.452,
+      0.503,
+      0.627
+     ],
+     "taux_reel": [
+      0.403,
+      0.565,
+      0.542,
+      0.4,
+      0.352
+     ]
+    }
+   },
+   "stabilite": {
+    "annees_ok": 1,
+    "phases_ok": false,
+    "par_annee": {
+     "modele": {
+      "2022": -0.82,
+      "2023": -1.07,
+      "2024": -2.24
+     },
+     "regle": {
+      "2022": -1.36,
+      "2023": 20.07,
+      "2024": 4.0
+     }
+    },
+    "par_phase": {
+     "modele": {
+      "0": -1.58,
+      "1": -2.55
+     },
+     "regle": {
+      "0": 4.42,
+      "1": 18.28
+     }
+    }
+   },
+   "significativite": {
+    "p_brut": 0.9894,
+    "p_corrigee": 1.0,
+    "n_variantes": 138
+   },
+   "criteres": {
+    "1_gain": false,
+    "2_hasard": false,
+    "3_calibration": false,
+    "4_stabilite": false,
+    "5_significativite": false,
+    "6_earn": false,
+    "7_echantillon": true,
+    "8_fuite": false
+   },
+   "tous_passes": false
+  },
+  "M2-B": {
+   "modele": "M2",
+   "politique": "B",
+   "n_acceptes": 131,
+   "n_signaux": 364,
+   "regle": {
+    "normal": {
+     "gain": 22.70558048763155,
+     "par_an": 7.573710751696278,
+     "baisse": 8.647906503988068,
+     "rapport": 0.8757854572321736
+    },
+    "double": {
+     "gain": 20.050595520573268,
+     "par_an": 6.688109601725467,
+     "baisse": 8.951532984318291,
+     "rapport": 0.7471468421601088
+    }
+   },
+   "modele_res": {
+    "normal": {
+     "gain": -3.863158631179715,
+     "par_an": -1.2886015434140556,
+     "baisse": 15.55018972061346,
+     "rapport": -0.0828672554204194
+    },
+    "double": {
+     "gain": -5.535440810867584,
+     "par_an": -1.846410736227749,
+     "baisse": 16.05657657099414,
+     "rapport": -0.11499404795685093
+    }
+   },
+   "hasard": {
+    "part_gain_battu": 0.0337,
+    "part_rapport_battu": 0.0335
+   },
+   "calibration": {
+    "brier": 0.2636738156294951,
+    "brier_constante": 0.25077846260768677,
+    "pente": -0.6569248969722343,
+    "fiabilite": {
+     "n": [
+      77,
+      69,
+      72,
+      75,
+      71
+     ],
+     "p_prevue": [
+      0.414,
+      0.432,
+      0.452,
+      0.503,
+      0.627
+     ],
+     "taux_reel": [
+      0.403,
+      0.565,
+      0.542,
+      0.4,
+      0.352
+     ]
+    }
+   },
+   "stabilite": {
+    "annees_ok": 1,
+    "phases_ok": false,
+    "par_annee": {
+     "modele": {
+      "2022": 0.04,
+      "2023": -1.16,
+      "2024": -2.74
+     },
+     "regle": {
+      "2022": -1.36,
+      "2023": 20.07,
+      "2024": 4.0
+     }
+    },
+    "par_phase": {
+     "modele": {
+      "0": -0.85,
+      "1": -3.01
+     },
+     "regle": {
+      "0": 4.42,
+      "1": 18.28
+     }
+    }
+   },
+   "significativite": {
+    "p_brut": 0.98874,
+    "p_corrigee": 1.0,
+    "n_variantes": 138
+   },
+   "criteres": {
+    "1_gain": false,
+    "2_hasard": false,
+    "3_calibration": false,
+    "4_stabilite": false,
+    "5_significativite": false,
+    "6_earn": false,
+    "7_echantillon": true,
+    "8_fuite": false
+   },
+   "tous_passes": false
+  }
+ },
+ "importance": {
+  "M1": {
+   "oi_var_7j": 0.01031,
+   "preneurs_3j": 0.00848,
+   "base_3j": 0.001,
+   "mvrv_btc": 0.0008,
+   "tendance_btc": 0.00063,
+   "atr_sur_cloture": 0.00054,
+   "fin_crypto_7j": 0.00043,
+   "tendance_200j": 0.00038,
+   "fin_marche_7j": 3e-05,
+   "force_cassure": -0.00028,
+   "flux_btc_eth_7j": -0.00083,
+   "activite_7j_90j": -0.00094,
+   "atr_sur_moyenne": -0.00129,
+   "mvrv_crypto": -0.00223
+  },
+  "M2": {
+   "atr_sur_moyenne": 0.00255,
+   "activite_7j_90j": 0.00242,
+   "mvrv_crypto": 0.00184,
+   "fin_marche_7j": 0.0016,
+   "fin_crypto_7j": 0.00089,
+   "mvrv_btc": 0.00046,
+   "atr_sur_cloture": 0.00015,
+   "tendance_200j": 0.0,
+   "force_cassure": 0.0,
+   "flux_btc_eth_7j": 0.0,
+   "base_3j": -0.00019,
+   "preneurs_3j": -0.0007,
+   "oi_var_7j": -0.00076,
+   "tendance_btc": -0.00081
+  }
+ },
+ "benchmarks": {
+  "btc_gain": 102.47125890880247,
+  "btc_par_an": 34.180481567525206,
+  "btc_baisse": 69.11181681691102,
+  "earn_2": 2.0,
+  "earn_5": 5.0
+ },
+ "lag3": {
+  "M1-A": true,
+  "M1-B": true,
+  "M2-A": false,
+  "M2-B": false
+ },
+ "verdict": "REJETE"
+}

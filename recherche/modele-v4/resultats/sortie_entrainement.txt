@@ -1,0 +1,556 @@
+﻿python.exe : C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: 
+FutureWarning: 'C' was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting 
+the new parameter alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and 
+leaving C to its default.
+Au caractère Ligne:1 : 772
++ ... ;src;$lib"; & .\.venv\Scripts\python.exe recherche/modele-v4/entraine ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (C:\Users\AIME K...to its default.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+C:\Users\AIME KAMARA\Videos\Trading Robot\essai_a_blanc\lib\sklearn\linear_model\_logistic.py:1556: FutureWarning: 'C' 
+was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter 
+alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its 
+default.
+  warnings.warn(depr_msg, FutureWarning)
+{
+ "verdict": "REJETE",
+ "benchmarks": {
+  "btc_gain": 102.47125890880247,
+  "btc_par_an": 34.180481567525206,
+  "btc_baisse": 69.11181681691102,
+  "earn_2": 2.0,
+  "earn_5": 5.0
+ }
+}
+
+== M1-A : 218/364 acceptés
+  règle  : {'normal': 22.7, 'double': 20.1} rapport {'normal': 0.88, 'double': 0.75} baisse 8.6
+  modèle : {'normal': 27.0, 'double': 24.5} rapport {'normal': 1.14, 'double': 0.98} baisse 7.9
+  critères : {'1_gain': True, '2_hasard': False, '3_calibration': False, '4_stabilite': False, '5_significativite': False, '6_earn': True, '7_echantillon': True, '8_fuite': True} => rejet
+
+== M1-B : 218/364 acceptés
+  règle  : {'normal': 22.7, 'double': 20.1} rapport {'normal': 0.88, 'double': 0.75} baisse 8.6
+  modèle : {'normal': 30.3, 'double': 27.4} rapport {'normal': 1.16, 'double': 0.99} baisse 8.7
+  critères : {'1_gain': True, '2_hasard': False, '3_calibration': False, '4_stabilite': True, '5_significativite': False, '6_earn': True, '7_echantillon': True, '8_fuite': True} => rejet
+
+== M2-A : 131/364 acceptés
+  règle  : {'normal': 22.7, 'double': 20.1} rapport {'normal': 0.88, 'double': 0.75} baisse 8.6
+  modèle : {'normal': -4.1, 'double': -5.6} rapport {'normal': -0.1, 'double': -0.13} baisse 14.4
+  critères : {'1_gain': False, '2_hasard': False, '3_calibration': False, '4_stabilite': False, '5_significativite': False, '6_earn': False, '7_echantillon': True, '8_fuite': False} => rejet
+
+== M2-B : 131/364 acceptés
+  règle  : {'normal': 22.7, 'double': 20.1} rapport {'normal': 0.88, 'double': 0.75} baisse 8.6
+  modèle : {'normal': -3.9, 'double': -5.5} rapport {'normal': -0.08, 'double': -0.11} baisse 15.6
+  critères : {'1_gain': False, '2_hasard': False, '3_calibration': False, '4_stabilite': False, '5_significativite': False, '6_earn': False, '7_echantillon': True, '8_fuite': False} => rejet
