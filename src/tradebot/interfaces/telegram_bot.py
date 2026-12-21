@@ -19,6 +19,7 @@ from collections.abc import Callable
 from typing import Any
 
 from telegram import LinkPreviewOptions
+from telegram.error import Conflict
 
 from tradebot.interfaces import reports
 from tradebot.logs import log
@@ -168,12 +169,27 @@ class Commands:
         return split_message(reply)
 
 
+# Deux programmes qui lisent le même bot : Telegram répond « Conflict ». Une erreur isolée (coupure
+# réseau, page getUpdates ouverte une fois) est banale ; des erreurs répétées désignent un second
+# programme permanent. On alerte, on ne bloque JAMAIS le robot.
+CONFLICT_THRESHOLD = 3             # erreurs…
+CONFLICT_WINDOW_S = 300            # … en 5 minutes
+CONFLICT_ALERT_EVERY_S = 3600      # une alerte par heure au plus
+CONFLICT_MESSAGE = ("Telegram : un autre programme utilise le même bot (même jeton). Vos commandes "
+                    "peuvent se perdre ; le robot continue. Arrêtez l'autre programme, ou changez "
+                    "le jeton dans BotFather (/revoke) puis dans le .env du serveur.")
+
+
 class TelegramService:
     """Transport python-telegram-bot v21 : polling dans un fil dédié ; `send` est utilisable
     depuis n'importe quel fil (moteur, tâches planifiées). Sans jeton : désactivé."""
 
     def __init__(self, token: str, owner_chat_id: str | int, commands: Commands | None = None,
-                 bot=None):
+                 bot=None, clock: Callable[[], float] = time.monotonic):
+        self.on_alert: Callable[[str, str], None] | None = None   # posé par __main__
+        self._clock = clock
+        self._conflicts: list[float] = []
+        self._conflict_alerted: float | None = None
         self.enabled = bool(token and owner_chat_id)
         self._token = token
         self.owner = str(owner_chat_id)
@@ -215,8 +231,30 @@ class TelegramService:
         await app.start()
         if app.updater is None:
             raise RuntimeError("Telegram : aucun updater pour la réception des commandes")
-        await app.updater.start_polling(drop_pending_updates=True)
+        await app.updater.start_polling(drop_pending_updates=True,
+                                        error_callback=self.polling_error)
         self._app, self._bot = app, app.bot
+
+    def polling_error(self, exc: Exception) -> None:
+        """Erreur pendant la lecture des messages (python-telegram-bot réessaie seul).
+        Ne lève jamais."""
+        try:
+            if not isinstance(exc, Conflict):
+                log("warning", f"Telegram : lecture interrompue ({type(exc).__name__}), "
+                               "nouvel essai")
+                return
+            now = self._clock()
+            self._conflicts = [t for t in self._conflicts if now - t < CONFLICT_WINDOW_S] + [now]
+            if len(self._conflicts) < CONFLICT_THRESHOLD:
+                log("info", "Telegram : conflit de lecture isolé, nouvel essai")
+                return
+            if (self._conflict_alerted is not None
+                    and now - self._conflict_alerted < CONFLICT_ALERT_EVERY_S):
+                return
+            self._conflict_alerted = now
+            (self.on_alert or log)("error", CONFLICT_MESSAGE)
+        except Exception as failure:  # noqa: BLE001 - la réception doit continuer
+            log("error", f"alerte Telegram impossible : {type(failure).__name__}")
 
     async def _on_message(self, update, context) -> None:
         if self.commands is None or update.effective_message is None:

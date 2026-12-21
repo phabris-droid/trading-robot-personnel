@@ -26,7 +26,7 @@ vérifie la mécanique, il ne peut pas prouver la rentabilité.
 **Ce qui tourne** (constat du 21 déc., `docs/DECISIONS.md`) : la branche `prod`, soit `dev` `98a255e`
 du 14 déc. Sans garde-fou de rentabilité, et un virement vers Earn y compte comme une perte.
 
-**Prêt sur la branche `revue-quant-2026-12`, ni poussé ni mis en ligne** (664 tests locaux, ruff et
+**Prêt sur la branche `revue-quant-2026-12`, ni poussé ni mis en ligne** (670 tests locaux, ruff et
 mypy propres ; la CI n'a jamais tourné dessus) : garde-fou de rentabilité actif
 (`require_admissible: true`), retrait vers Earn qui ne déclenche plus le plancher,
 perte maximale par semaine de 6 %, plafonds de risque (groupe crypto 2 %, devise nette 2 %), taille

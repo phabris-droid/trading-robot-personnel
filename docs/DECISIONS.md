@@ -56,3 +56,9 @@ par marché. Hors image, géré à la main : `.env` (dont le mode réel), nginx,
 2. Sur GitHub : protéger `prod`, approbation manuelle sur l'environnement `production`.
 3. Après déploiement : ▶ Reprendre une fois (plancher déjà déclenché), puis revérifier empreinte,
    `config.yaml` et mode.
+
+## Telegram : deux programmes sur le même bot (21 déc., à la suite de l'erreur du 18)
+- Le robot **alerte** et ne refuse jamais de démarrer : 3 « Conflict » en 5 minutes, une alerte par
+  heure au plus (Telegram, journal, tableau de bord). Une erreur isolée est seulement notée.
+- Un bot par programme : le jeton du serveur ne doit pas être dans le `.env` d'un PC.
+- À faire par le propriétaire : `/revoke` dans BotFather (le jeton a été visible sur une capture).
