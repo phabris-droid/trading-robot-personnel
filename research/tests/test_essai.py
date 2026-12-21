@@ -135,3 +135,22 @@ def test_les_minutes_entre_l_ouverture_et_l_achat_sont_verifiees(reglages, signa
     etat = moteur.etat_initial(T0 - J)
     assert prog.tour(etat, reglages, None, {}, T0 + 600) == []
     assert etat["verifie"]["BTCUSDT"] == T0
+
+
+def test_stop_suiveur_comme_le_robot_sans_rejuger_les_minutes_passees(reglages, signal, monkeypatch):
+    """Clôture à +1,6 R : le stop monte à meilleur - 1 R. Les minutes d'avant la clôture, sous le
+    NOUVEAU stop, ne doivent pas déclencher ; le R reste calculé sur le stop initial."""
+    etat = _ouvrir(reglages)
+    monkeypatch.setitem(moteur.REGISTRY, "breakout", lambda *a: None)
+    jours = _jours()
+    suite = jours.iloc[[-1]].assign(ts=T0 + J, close_ts=T0 + 2 * J, open=108.0)
+    demain = pd.concat([jours, suite], ignore_index=True)
+    demain.loc[demain["ts"] == T0, ["open", "high", "low", "close"]] = [100.0, 108.5, 99.0, 108.0]
+    moteur.pas(etat, reglages, "BTCUSDT", demain, _minutes((100, 101, 99)), T0 + J + 30)
+    pos = etat["positions"]["BTCUSDT"]
+    assert pos["stop"] == pytest.approx(108.0 - (pos["entree"] - 95.0))
+    assert pos["stop_initial"] == 95.0 and etat["fermees"] == []
+    moteur.surveiller(etat, reglages, "BTCUSDT", _minutes((100, 101, 99)).assign(ts=T0 + J + 60))
+    [t] = etat["fermees"]                               # ouverture sous le stop relevé : trou
+    assert t["r"] == pytest.approx((t["sortie"] - t["entree"] - (t["entree"] + t["sortie"]) * 0.001)
+                                   / (t["entree"] - 95.0))

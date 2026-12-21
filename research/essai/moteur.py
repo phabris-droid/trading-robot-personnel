@@ -54,7 +54,7 @@ def _fermer(etat: dict, s, marche: str, prix: float, quand: float, motif: str) -
     pnl = unite * pos["qty"]
     etat["solde"] += pnl
     etat["fermees"].append({**pos, "marche": marche, "sortie": sortie, "sortie_ts": quand,
-                            "pnl": pnl, "r": unite / (pos["entree"] - pos["stop"]), "motif": motif})
+                            "pnl": pnl, "r": unite / (pos["entree"] - pos["stop_initial"]), "motif": motif})
     _lire_capital(etat, s, quand)
 
 
@@ -73,6 +73,19 @@ def surveiller(etat: dict, s, marche: str, minutes: pd.DataFrame) -> None:
         if haut >= pos["objectif"]:
             _fermer(etat, s, marche, pos["objectif"], float(ts), "objectif")
             return
+
+
+def _suivre(etat: dict, s, marche: str, cloture_prix: float) -> None:
+    """Stop suiveur du robot (config.yaml), mis à jour à chaque bougie CLOSE, jamais en arrière."""
+    pos, regle = etat["positions"][marche], s.risk.trailing_stop
+    if not regle.enabled or STRATEGIE not in regle.strategies:
+        return
+    r = pos["entree"] - pos["stop_initial"]
+    pos["meilleur"] = max(pos["meilleur"], cloture_prix)
+    if pos["meilleur"] - pos["entree"] >= regle.activate_r * r:
+        nouveau = pos["meilleur"] - regle.trail_r * r
+        if nouveau - pos["stop"] > 0.1 * r:
+            pos["stop"] = nouveau
 
 
 def _refuser(etat: dict, marche: str, signal_ts: int, raison: str) -> None:
@@ -126,6 +139,7 @@ def _entrer(etat: dict, s, marche: str, closes: pd.DataFrame, ouverture: float, 
         return _refuser(etat, marche, signal_ts, f"risques : {avis.reason}")
     etat["positions"][marche] = {"signal_ts": signal_ts, "entree_ts": float(signal_ts),
                                  "entree": float(entree), "stop": float(sig.stop),
+                                 "stop_initial": float(sig.stop), "meilleur": float(entree),
                                  "objectif": float(sig.target), "qty": float(qty)}
     etat["ouvertes_le"][marche] = maintenant
 
@@ -152,8 +166,10 @@ def pas(etat: dict, s, marche: str, jours: pd.DataFrame, minutes: pd.DataFrame,
             suivante = en_cours if i + 1 == len(closes) else closes.iloc[i + 1]
             _fermer(etat, s, marche, float(suivante["open"]), float(cloture),
                     "sortie de la stratégie")
-        elif pos is None:
-            minutes = minutes[minutes["ts"] >= cloture]       # déjà vues : pas pour un nouvel achat
+        elif pos:
+            _suivre(etat, s, marche, float(closes["close"].iloc[i]))
+        # minutes déjà vues : ni pour un nouvel achat, ni contre un stop relevé après elles
+        minutes = minutes[minutes["ts"] >= cloture]
         etat["vu"][marche] = cloture
         if cloture == dernier and marche not in etat["positions"]:
             _entrer(etat, s, marche, closes, float(en_cours["open"]), cloture, maintenant)
