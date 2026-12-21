@@ -1,0 +1,28 @@
+{
+ "commit_plan": "ce131b4",
+ "commit_resultats": "ac96641",
+ "graine": 20261221,
+ "versions": {
+  "python": "3.12.10",
+  "numpy": "2.5.5",
+  "pandas": "3.1.1",
+  "scipy": "1.18.1",
+  "scikit-learn": "1.10.0"
+ },
+ "sha256": {
+  "PLAN.md": "c1a206270e4db63f73de450e61923b5d2def65151271f9ef256ebc7b6dd000dd",
+  "decalage.py": "f84fe94a0a4cfb0749a219bcfc3750049caf921aac315185a3890dffa44af9e5",
+  "variables.py": "4011e76520827cedbd064ca86619a29047fa37a63fc7dd8abb7a818f6a3df410",
+  "constituer.py": "161e093549818772a393772e2e1d593fbe7b98d3a4d732495035eb75892c5ccb",
+  "entrainer.py": "5e784dc9f785e6d3f1171781a304dcc93c1b20fb77d2361e13011d37ad9be2c6",
+  "telecharger.py": "364ffceb448926581d84b434c1f5f9a63a2e2431f52a318667bfbaa0047ca282",
+  "telecharger_contrats.py": "46c2552422a168599565b9517cbe50d62c02edbc7a765f3531bbf34ae94f21a4",
+  "controler.py": "f3b5910b4cb41e16634da1f1fa6cf4d35d37fb9e84fafabc5b9b0ecfbb92a313",
+  "MANIFESTE_DONNEES.json": "dfe88cf94cade631b19b4b0b80b3743af3211afbf7b3cb5617fe9a26fa83b0b4",
+  "resultats/jeu_v4.csv": "5ab2a343a22d16750cfeef109bf00351f6b25b5df003fcf77b1ae0b319293ec1",
+  "resultats/jeu_v4_retard3.csv": "2b8d2b47a6a97374823ac40cadfe11d7eee3d04816bde090b7399b09e2119ca7",
+  "resultats/RESULTATS.json": "23555387e2d5cb3717b65d2071393b23dbd88de479b4cd87093b4bce4f80fab4",
+  "resultats/modeles_M1.joblib": "454bb8add5adfb5a97f3cb2482d963da2079fc85433eea5768bea74b197cccd4",
+  "resultats/modeles_M2.joblib": "08f8f14242c39c56b7f3e94f099756c18283a3ef45b6cc8fe0cebc7f40b7d8e4"
+ }
+}
