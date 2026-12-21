@@ -10,4 +10,4 @@ regexes = ['''NhqPtmdSJYdKjVHjA7PZj4Mge3R5YNiP1e3UZjInClVN65XAbvqqM6A7H5fATj0j''
 # n'est jamais envoyée à l'IA ; ce n'est pas une clé réelle)
 # Manifeste des données de recherche : empreintes sha256 de fichiers publics (64 caractères
 # hexadécimaux pris à tort pour une clé), aucun secret.
-paths = ['''research/MANIFESTE_DONNEES\.json''']
+paths = ['''research/MANIFESTE_DONNEES\.json''', '''recherche/modele-v4/MANIFESTE_DONNEES\.json''', '''recherche/modele-v4/resultats/EMPREINTES\.json''']
