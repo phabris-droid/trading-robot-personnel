@@ -83,7 +83,9 @@ def main() -> int:
                     alert=alert, analysts=analysts, news=news)
     if ai is not None and getattr(ai, "enabled", False):
         engine.writer = ai.write_event_analysis        # D2 : analyses rédigées par Claude
-    telegram.commands = Commands(engine, owner, news, ai, audits_dir=settings.storage.audits_dir)
+    telegram.commands = Commands(engine, owner, news, ai, audits_dir=settings.storage.audits_dir,
+                                 pin=env.get("TELEGRAM_URGENCE_PIN", ""))
+    telegram.on_alert = engine.alert       # conflit de jeton : Telegram, journal et tableau de bord
     telegram.start()
     jobs = Jobs(engine, telegram.send if telegram.enabled else (lambda m: log("info", m)),
                 news, ai, env.get("HEALTHCHECKS_URL", ""))

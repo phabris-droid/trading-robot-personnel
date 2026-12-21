@@ -34,8 +34,18 @@ from tradebot.settings import Risk
 FOREX_PLATFORMS = {"capital"}       # Capital.com : EURUSD, GBPUSD et GOLD (l'or compte, A4)
 
 
+# Un écart de capital sans trade n'est un mouvement qu'au-delà de ces seuils (frais, poussières)
+MOVEMENT_MIN_USDT = 0.5
+MOVEMENT_MIN_FRACTION = 0.02
+
+
 def utc_day(ts: float) -> str:
     return datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%d")
+
+
+def utc_week(ts: float) -> str:
+    year, week, _ = datetime.fromtimestamp(ts, UTC).isocalendar()
+    return f"{year}-S{week:02d}"
 
 
 def utc_midnight(ts: float) -> int:
@@ -51,6 +61,9 @@ class PlatformState:
     last: float = 0.0                 # dernière lecture confirmée
     pending: float | None = None      # lecture en attente de confirmation (> 10 %)
     paused_day: str = ""              # jour UTC de la pause « perte du jour »
+    week: str = ""                    # semaine ISO (UTC) en cours
+    week_start: float = 0.0            # capital à la première lecture de la semaine
+    paused_week: str = ""             # semaine de la pause « perte de la semaine »
     safety_stop: str = ""             # ancien arrêt de sécurité / état corrompu (vide = aucun)
     rule1_ref: float = 0.0            # D2 : plus haut depuis le dernier déclenchement règle 1
     floor_hit: str = ""               # D2 : raison du plancher atteint (vide = non atteint)
@@ -60,12 +73,13 @@ class PlatformState:
 def _check_types(s: PlatformState) -> None:
     """R15 : un état aux types faux (plus haut nul, texte à la place d'un nombre) est traité
     comme corrompu : arrêt de sécurité prudent, jamais un disjoncteur désactivé."""
-    numbers = (s.day_start, s.peak, s.last, s.rule1_ref)
+    numbers = (s.day_start, s.peak, s.last, s.rule1_ref, s.week_start)
     if not all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in numbers):
         raise TypeError("nombres attendus")
     if s.pending is not None and not isinstance(s.pending, (int, float)):
         raise TypeError("lecture en attente illisible")
-    if not all(isinstance(x, str) for x in (s.day, s.paused_day, s.safety_stop, s.floor_hit)):
+    texts = (s.day, s.paused_day, s.safety_stop, s.floor_hit, s.week, s.paused_week)
+    if not all(isinstance(x, str) for x in texts):
         raise TypeError("textes attendus")
 
 class Breakers:
@@ -117,10 +131,17 @@ class Breakers:
 
     # --- lecture du capital -------------------------------------------------------------------
 
-    def update_equity(self, platform: str, equity: float) -> list[str]:
+    def update_equity(self, platform: str, equity: float,
+                      movement_ok: bool = False) -> list[str]:
         """Prend en compte une lecture du capital. Renvoie les événements déclenchés :
         « pause_jour », « regle1 », « plancher », « etat_corrompu »,
-        « reprise_jour », « lecture_a_confirmer »."""
+        « reprise_jour », « lecture_a_confirmer », « mouvement_detecte ».
+
+        `movement_ok` : le moteur certifie qu'il n'y a ni position ni trade depuis la lecture
+        précédente. Un écart de capital est alors un MOUVEMENT du propriétaire (dépôt, retrait,
+        Earn), pas un gain ni une perte : les références (plus haut, règle 1, début du jour et
+        de la semaine) sont multipliées par le même rapport que le capital. La baisse en
+        pourcentage ne change donc pas (comme la valeur d'une part dans un fonds)."""
         s = self._state(platform)
         if platform in self.unknown:
             return ["etat_inconnu"]              # rien n'est évalué ni sauvegardé
@@ -144,11 +165,20 @@ class Breakers:
                 self._save(platform)
                 return events + ["lecture_a_confirmer"]
         s.pending = None
+        if movement_ok and s.last > 0 and (
+                abs(equity - s.last) >= max(MOVEMENT_MIN_USDT, s.last * MOVEMENT_MIN_FRACTION)):
+            self._scale_references(s, equity / s.last)
+            events.append("mouvement_detecte")
         s.last = equity
         if s.day != today:                       # nouveau jour UTC
             if s.paused_day and s.paused_day != today:
                 events.append("reprise_jour")
             s.day, s.day_start, s.paused_day = today, equity, ""
+        week = utc_week(now)
+        if s.week != week:                       # nouvelle semaine (lundi 00 h UTC)
+            if s.paused_week:
+                events.append("reprise_semaine")
+            s.week, s.week_start, s.paused_week = week, equity, ""
         s.peak = max(s.peak, equity)
         s.rule1_ref = max(s.rule1_ref or s.peak, equity)
         if s.day_start > 0 and not s.paused_day:
@@ -156,9 +186,21 @@ class Breakers:
             if loss >= self.risk.daily_loss_pct:
                 s.paused_day = today
                 events.append("pause_jour")
+        if s.week_start > 0 and not s.paused_week:
+            if (s.week_start - equity) / s.week_start * 100 >= self.risk.weekly_loss_pct:
+                s.paused_week = week
+                events.append("pause_semaine")
         events += self._drawdown_events(s, equity)
         self._save(platform)
         return events
+
+    @staticmethod
+    def _scale_references(s: PlatformState, factor: float) -> None:
+        """Multiplie les références : un mouvement de capital ne crée ni n'efface de baisse."""
+        s.peak *= factor
+        s.rule1_ref *= factor
+        s.day_start *= factor
+        s.week_start *= factor
 
     def _drawdown_events(self, s: PlatformState, equity: float) -> list[str]:
         """D2 : règle 1 (baisse depuis la référence) et plancher (baisse depuis le plus haut).
@@ -179,6 +221,14 @@ class Breakers:
         """Baisse actuelle depuis le plus haut (%), pour les alertes."""
         s = self._state(platform)
         return (s.peak - s.last) / s.peak * 100 if s.peak > 0 and s.last > 0 else 0.0
+
+    def size_multiplier(self, platform: str) -> float:
+        """CDC V3 §5 : multiplicateur de taille selon la baisse depuis le plus haut."""
+        drawdown, mult = self.drawdown_pct(platform), 1.0
+        for level, value in sorted(self.risk.drawdown_scaling):
+            if drawdown >= level:
+                mult = min(mult, max(0.0, min(value, 1.0)))   # ne fait que réduire
+        return mult
 
     def rearm(self, platform: str) -> None:
         """▶ Reprendre du propriétaire : plancher et ancien arrêt levés, références repartent
@@ -237,6 +287,8 @@ class Breakers:
             return f"état prudent ({s.safety_stop}) : ▶ Reprendre après vérification"
         if s.paused_day == utc_day(self._clock()) and not forced:
             return f"perte du jour >= {self.risk.daily_loss_pct:g} % : reprise demain (UTC)"
+        if s.paused_week == utc_week(self._clock()) and not forced:
+            return f"perte de la semaine >= {self.risk.weekly_loss_pct:g} % : reprise lundi (UTC)"
         if len(open_rows) >= self.risk.max_open_positions:
             return f"{self.risk.max_open_positions} positions maximum, toutes plateformes"
         if platform in FOREX_PLATFORMS:

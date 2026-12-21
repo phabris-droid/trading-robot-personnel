@@ -26,7 +26,9 @@ from tradebot.analysts.risk_analyst import RiskAnalyst, in_weekly_window
 from tradebot.settings import load_settings
 
 S = load_settings("config/config.yaml", env={})
-A = S.analysts
+# le blocage sur titres est testé activé ; le mode observation a son propre test
+A = S.analysts.model_copy(update={"news_watch": S.analysts.news_watch.model_copy(
+    update={"headlines_shadow": False})})
 T0 = datetime(2026, 11, 10, 12, 0, tzinfo=UTC).timestamp()        # mardi midi UTC
 SECRET_KEY = "sk-ant-cle-secrete-de-test-0123456789"
 
@@ -709,3 +711,12 @@ def test_ai_rates_only_new_titles_and_at_most_every_15_minutes():
     now["t"] += 900
     assert [i.impact for i in cache._raise_impacts(both)["u"]] == ["high", "high"]
     assert calls == [["Un"], ["Deux"]]
+
+def test_headlines_in_observation_are_measured_but_never_block():
+    cache = NewsCache(A.news_watch, clock=lambda: T0)
+    cache.news = {"u": [NewsItem("Exchange hack", T0 - 600, "x", "crypto", "high")]}
+    cfg = A.news_watch.model_copy(update={"headlines_shadow": True})
+    ctx = _ctx(symbol="BTCUSDT")
+    assert NewsWatch(cfg, cache).review(ctx).blocked is False
+    assert "hack" in ctx.analyses["actualite_ombre"]
+    assert NewsWatch(A.news_watch, cache).review(_ctx(symbol="BTCUSDT")).blocked is True

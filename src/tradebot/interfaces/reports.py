@@ -12,6 +12,8 @@ Telegram, le tableau de bord et les tâches planifiées.
 """
 from __future__ import annotations
 
+from tradebot import performance
+
 import json
 import re
 from dataclasses import dataclass
@@ -265,4 +267,60 @@ def readiness_message(criteria: list[Criterion]) -> str:
     ok = all(c.ok for c in criteria)
     lines = [f"{'✅' if c.ok else '❌'} {c.name} : {c.value}" for c in criteria]
     lines.append("Verdict : PRÊT pour le réel" if ok else "Verdict : PAS PRÊT")
+    return "\n".join(lines)
+
+
+# --- CDC V3 : stratégies, risque, conseillers ------------------------------------------------
+
+def strategies_message(engine) -> str:
+    rows = engine._j("trade_stats") or []
+    results = performance.by_strategy(rows)
+    pipeline = performance.load_pipeline(engine.pipeline_path)
+    suspended = engine.suspensions()
+    lines = []
+    for m in engine.settings.markets:
+        report = pipeline.get((m.symbol, m.strategy))
+        verdict = report["verdict"] if report else "non validée"
+        lines.append(f"{m.symbol} — {m.strategy} : {verdict}")
+    lines.append("")
+    for name in sorted({m.strategy for m in engine.settings.markets}):
+        s = performance.summary(results.get(name, []))
+        stopped = [k for k in suspended if k == name or k.startswith(f"{name}@")]
+        state = ("SUSPENDUE (" + " ; ".join(
+            suspended[k] if k == name else f"{k.split('@')[1]} : {suspended[k]}" for k in stopped)
+            + ")") if stopped else "active"
+        figures = (f"{s['trades']} trades, espérance {s['esperance_r']:+.2f} R, baisse "
+                   f"{s['baisse_r']:.1f} R") if s["trades"] else "aucun trade mesuré"
+        lines.append(f"{name} : {state} — {figures}")
+    return "\n".join(lines)
+
+
+def risk_message(engine) -> str:
+    rows = engine.open_positions() or []
+    risk = engine.settings.analysts.risk
+    lines = []
+    for platform, equity in engine.equity.items():
+        mine = [r for r in rows if r["platform"] == platform]
+        at_risk = sum(abs(r["entry"] - r["stop"]) * r["qty"] for r in mine)
+        share = at_risk / equity * 100 if equity else 0.0
+        lines.append(f"{platform} : risque ouvert {share:.1f} % (max {risk.max_open_risk_pct:g} %), "
+                     f"taille × {engine.breakers.size_multiplier(platform):g}")
+        for group, symbols in risk.correlation_groups.items():
+            linked = [r for r in mine if r["market"] in symbols]
+            if linked and equity:
+                total = sum(abs(r["entry"] - r["stop"]) * r["qty"] for r in linked) / equity * 100
+                lines.append(f"  groupe {group} : {total:.1f} %")
+    return "\n".join(lines) or "Capital non lu : risque non mesuré."
+
+
+def advisors_message(engine, now: float) -> str:
+    blocked = engine._j("blocked_counts", int(now) - 30 * 86_400) or {}
+    shadow = set(engine.settings.analysts.shadow)
+    lines = ["Conseillers, 30 derniers jours :"]
+    for a in engine.analysts:
+        in_shadow = a.name in shadow
+        name = f"{a.name} (ombre)" if in_shadow else a.name
+        lines.append(f"{a.name} : {'ombre' if in_shadow else 'actif'} — {blocked.get(name, 0)} "
+                     f"{'refus qu il aurait faits' if in_shadow else 'entrées bloquées'}")
+    lines.append("La valeur de chaque blocage est mesurée dans l'audit du dimanche.")
     return "\n".join(lines)

@@ -43,6 +43,7 @@ class BtTrade:
     fees: float
     financing: float
     reason: str
+    r: float = 0.0            # résultat net en multiples du risque de départ (CDC V3 §8)
 
 
 @dataclass
@@ -109,7 +110,8 @@ def run_backtest(candles: pd.DataFrame, market, settings, start_equity: float = 
         pnl = sign * (exit_price - pos["entry"]) * pos["qty"] - fees - pos["financing"]
         result.trades.append(BtTrade(pos["entry_ts"], int(at_ts), pos["side"], pos["qty"],
                                      pos["entry"], exit_price, pnl, fees, pos["financing"],
-                                     reason))
+                                     reason,
+                                     pnl / (pos["r"] * pos["qty"]) if pos["r"] > 0 else 0.0))
         equity += pnl
         pos = None
 

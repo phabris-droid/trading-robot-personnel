@@ -212,6 +212,11 @@ class Risk(Strict):
     small_account_max_risk_pct: float = Field(ge=0.01, le=5)
     max_spread_to_stop: float = Field(gt=0, le=1)
     daily_loss_pct: float = Field(ge=0.5, le=20)
+    suspend_drawdown_r: float = Field(default=10.0, ge=2, le=50)   # suspension d'une stratégie
+    weekly_loss_pct: float = Field(default=6.0, ge=0.5, le=30)   # CDC V3 §5
+    # CDC V3 §5 : [baisse depuis le plus haut en %, multiplicateur de taille] ; vide = 1
+    drawdown_scaling: list[Annotated[list[float], Field(min_length=2, max_length=2)]] = Field(
+        default_factory=list, max_length=5)
     max_drawdown_pct: float = Field(ge=1, le=50)
     max_open_positions: int = Field(ge=1, le=20)
     max_forex_positions: int = Field(ge=1, le=10)
@@ -243,6 +248,7 @@ class NewsWatchCfg(Strict):
     calendar_url: str = Field(pattern=HTTPS_URL)            # A9 : flux JSON public
     refresh_minutes: int = Field(ge=1, le=1440)
     telegram_all_news: bool = False
+    headlines_shadow: bool = False          # CDC V3 §6 : titres mesurés sans bloquer
     telegram_every_minutes: int = Field(default=15, ge=1, le=60)
     announcement_impacts: list[Literal["High", "Medium", "Low"]] = Field(min_length=1)
     high_impact_keywords: list[Annotated[str, Field(min_length=3)]] = Field(min_length=1,
@@ -277,6 +283,9 @@ class RiskAnalystCfg(Strict):
     loss_streak_total: int = Field(ge=1, le=50)
     loss_streak_total_pause_h: float = Field(ge=0, le=168)
     min_equity: float = Field(ge=0)
+    # CDC V3 §2 : plafond de risque ouvert par groupe et risque NET par devise (% du capital)
+    group_risk_pct: dict[str, float] = Field(default_factory=dict)
+    max_currency_risk_pct: float | None = Field(default=None, ge=0.1, le=20)
     max_equity_drop_24h_pct: float = Field(ge=0.5, le=50)
     forex_weekend_start_utc: str = Field(pattern=WEEKDAY_HHMM)
     forex_weekend_end_utc: str = Field(pattern=WEEKDAY_HHMM)
@@ -341,6 +350,7 @@ class Analysts(Strict):
     financial: FinancialCfg
     risk: RiskAnalystCfg
     ai: AiCfg
+    shadow: list[str] = Field(default_factory=list, max_length=10)   # conseillers en ombre
 
 
 # --- Coûts de trading et validation historique (CDC §3, §4) ---------------------------------
@@ -398,6 +408,7 @@ class EngineCfg(Strict):
     # ouverte seulement après son clic ; la proposition expire N min après la clôture
     # 14 déc. (propriétaire) : reste inexpliqué ignoré jusqu'à cette valeur (USDT)
     ignored_balance_max_usdt: float = Field(default=0.5, ge=0, le=5)
+    require_admissible: bool = False        # réel : seulement les couples « admissibles » V3
     owner_validation: bool = False
     proposal_valid_minutes: int = Field(default=60, ge=5, le=60)
 

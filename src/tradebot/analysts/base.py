@@ -16,6 +16,7 @@ class Verdict:
     advisor: str
     blocked: bool
     reason: str = ""
+    shadow: bool = False      # mode ombre : avis enregistré, jamais bloquant
 
 
 @dataclass
@@ -45,7 +46,10 @@ class Advisor:
         raise NotImplementedError
 
 
-def run_chain(advisors: list[Advisor], ctx: AdvisorContext, live: bool = False) -> list[Verdict]:
+def run_chain(advisors: list[Advisor], ctx: AdvisorContext, live: bool = False,
+              shadow: set[str] | None = None) -> list[Verdict]:
+    """`shadow` : conseillers en mode ombre (CDC V3 §6) : ils donnent leur avis, ne bloquent
+    rien et n'arrêtent pas la chaîne."""
     verdicts = []
     for adv in advisors:
         try:
@@ -53,7 +57,9 @@ def run_chain(advisors: list[Advisor], ctx: AdvisorContext, live: bool = False) 
         except Exception as exc:  # noqa: BLE001
             v = Verdict(adv.name, blocked=live,
                         reason=f"erreur interne du conseiller : {type(exc).__name__}: {exc}")
+        if shadow and v.advisor in shadow:
+            v = Verdict(v.advisor, v.blocked, v.reason, shadow=True)
         verdicts.append(v)
-        if v.blocked:
+        if v.blocked and not v.shadow:
             break
     return verdicts

@@ -19,6 +19,7 @@ from collections.abc import Callable
 from typing import Any
 
 from telegram import LinkPreviewOptions
+from telegram.error import Conflict
 
 from tradebot.interfaces import reports
 from tradebot.logs import log
@@ -30,7 +31,8 @@ NO_PREVIEW = LinkPreviewOptions(is_disabled=True)
 
 HELP = ("/statut /positions /trades /pnl /vie /rapport /news /agenda /audit /pret "
         "/pause /reprendre /urgence (puis taper ARRÊT sous 60 s) "
-        "/ouvrir <actif> [achat|vente] /valider <S…> (puis /confirmer sous 60 s)")
+        "/ouvrir <actif> [achat|vente] /valider <S…> (puis /confirmer sous 60 s) "
+        "/strategies /risque /conseillers /suspendre <stratégie> /reactiver <stratégie> <note>")
 SIDES = {"achat": "buy", "buy": "buy", "vente": "sell", "sell": "sell"}
 URGENCE_WORDS = {"arrêt", "arret"}       # même confirmation que le tableau de bord (D2)
 
@@ -51,7 +53,8 @@ def split_message(text: str, limit: int = TELEGRAM_LIMIT) -> list[str]:
 class Commands:
     def __init__(self, engine, owner_chat_id: str | int, news=None, ai=None,
                  audits_dir: str = "data/audits", validation_path: str = "data/validation.json",
-                 clock: Callable[[], float] = time.time):
+                 clock: Callable[[], float] = time.time, pin: str = ""):
+        self.pin = pin.strip()           # code exigé par /urgence (vide = non exigé)
         self.engine = engine
         self.owner = str(owner_chat_id)
         self.news, self.ai = news, ai
@@ -111,10 +114,22 @@ class Commands:
             e.resume_entries()
             reply = ("Reprise refusée : arrêt d'urgence en cours." if e.control["emergency"]
                      else "Entrées reprises.")
+        elif cmd == "/urgence" and self.pin and args[:1] != [self.pin]:
+            reply = "Code requis : /urgence <code>."
         elif cmd == "/urgence":
             self._urgence_requested_at = now
             reply = ("⚠️ ARRÊT D'URGENCE : fermer TOUTES les positions au prix du marché ? "
                      f"Tapez ARRÊT dans les {CONFIRM_WINDOW_S} secondes pour confirmer.")
+        elif cmd == "/strategies":
+            reply = reports.strategies_message(e)
+        elif cmd == "/risque":
+            reply = reports.risk_message(e)
+        elif cmd == "/conseillers":
+            reply = reports.advisors_message(e, now)
+        elif cmd == "/suspendre":
+            reply = e.suspend_strategy(args[0] if args else "", "demande du propriétaire")
+        elif cmd == "/reactiver":
+            reply = e.reactivate_strategy(args[0] if args else "", " ".join(args[1:]))
         elif cmd == "/ouvrir":
             if not args:
                 reply = "Usage : /ouvrir <actif> [achat|vente] — ex. /ouvrir EURUSD vente"
@@ -154,12 +169,27 @@ class Commands:
         return split_message(reply)
 
 
+# Deux programmes qui lisent le même bot : Telegram répond « Conflict ». Une erreur isolée (coupure
+# réseau, page getUpdates ouverte une fois) est banale ; des erreurs répétées désignent un second
+# programme permanent. On alerte, on ne bloque JAMAIS le robot.
+CONFLICT_THRESHOLD = 3             # erreurs…
+CONFLICT_WINDOW_S = 300            # … en 5 minutes
+CONFLICT_ALERT_EVERY_S = 3600      # une alerte par heure au plus
+CONFLICT_MESSAGE = ("Telegram : un autre programme utilise le même bot (même jeton). Vos commandes "
+                    "peuvent se perdre ; le robot continue. Arrêtez l'autre programme, ou changez "
+                    "le jeton dans BotFather (/revoke) puis dans le .env du serveur.")
+
+
 class TelegramService:
     """Transport python-telegram-bot v21 : polling dans un fil dédié ; `send` est utilisable
     depuis n'importe quel fil (moteur, tâches planifiées). Sans jeton : désactivé."""
 
     def __init__(self, token: str, owner_chat_id: str | int, commands: Commands | None = None,
-                 bot=None):
+                 bot=None, clock: Callable[[], float] = time.monotonic):
+        self.on_alert: Callable[[str, str], None] | None = None   # posé par __main__
+        self._clock = clock
+        self._conflicts: list[float] = []
+        self._conflict_alerted: float | None = None
         self.enabled = bool(token and owner_chat_id)
         self._token = token
         self.owner = str(owner_chat_id)
@@ -201,8 +231,30 @@ class TelegramService:
         await app.start()
         if app.updater is None:
             raise RuntimeError("Telegram : aucun updater pour la réception des commandes")
-        await app.updater.start_polling(drop_pending_updates=True)
+        await app.updater.start_polling(drop_pending_updates=True,
+                                        error_callback=self.polling_error)
         self._app, self._bot = app, app.bot
+
+    def polling_error(self, exc: Exception) -> None:
+        """Erreur pendant la lecture des messages (python-telegram-bot réessaie seul).
+        Ne lève jamais."""
+        try:
+            if not isinstance(exc, Conflict):
+                log("warning", f"Telegram : lecture interrompue ({type(exc).__name__}), "
+                               "nouvel essai")
+                return
+            now = self._clock()
+            self._conflicts = [t for t in self._conflicts if now - t < CONFLICT_WINDOW_S] + [now]
+            if len(self._conflicts) < CONFLICT_THRESHOLD:
+                log("info", "Telegram : conflit de lecture isolé, nouvel essai")
+                return
+            if (self._conflict_alerted is not None
+                    and now - self._conflict_alerted < CONFLICT_ALERT_EVERY_S):
+                return
+            self._conflict_alerted = now
+            (self.on_alert or log)("error", CONFLICT_MESSAGE)
+        except Exception as failure:  # noqa: BLE001 - la réception doit continuer
+            log("error", f"alerte Telegram impossible : {type(failure).__name__}")
 
     async def _on_message(self, update, context) -> None:
         if self.commands is None or update.effective_message is None:

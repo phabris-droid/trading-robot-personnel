@@ -33,6 +33,17 @@ def in_weekly_window(ts: float, start: str, end: str) -> bool:
     return a <= m < b if a <= b else (m >= a or m < b)
 
 
+def _row_risk(row: dict) -> float:
+    return abs(row["entry"] - row["stop"]) * row["qty"]
+
+
+def _legs(symbol: str, side: str) -> list[tuple[str, int]]:
+    """Décomposition d'une position : (devise, sens). GOLD = or contre dollar."""
+    base, quote = ("XAU", "USD") if symbol in ("GOLD", "XAUUSD") else (symbol[:3], symbol[3:])
+    sign = 1 if side == "buy" else -1
+    return [(base, sign), (quote, -sign)]
+
+
 class RiskAnalyst(Advisor):
     name = "risques"
 
@@ -41,7 +52,7 @@ class RiskAnalyst(Advisor):
 
     def review(self, ctx: AdvisorContext) -> Verdict:
         for check in (self._weekend, self._equity, self._open_risk, self._correlation,
-                      self._losses):
+                      self._group_risk, self._currency_risk, self._losses):
             v = check(ctx)
             if v:
                 return v
@@ -84,6 +95,37 @@ class RiskAnalyst(Advisor):
                 if len(linked) >= self.cfg.max_correlated_positions:
                     return Verdict(self.name, True, f"déjà {len(linked)} positions liées "
                                                     f"(groupe {group} : {', '.join(linked)})")
+        return None
+
+    def _group_risk(self, ctx: AdvisorContext) -> Verdict | None:
+        """CDC V3 §2 : risque ouvert d'un groupe lié (crypto) plafonné, candidat compris."""
+        for group, cap in self.cfg.group_risk_pct.items():
+            symbols = self.cfg.correlation_groups.get(group, [])
+            if ctx.symbol not in symbols or ctx.equity <= 0:
+                continue
+            total = ctx.risk_pct + sum(_row_risk(r) for r in ctx.open_rows
+                                       if r["market"] in symbols) / ctx.equity * 100
+            if total > cap + 1e-9:
+                return Verdict(self.name, True, f"risque du groupe {group} {total:.1f} % > "
+                                                f"{cap:g} % du capital")
+        return None
+
+    def _currency_risk(self, ctx: AdvisorContext) -> Verdict | None:
+        """CDC V3 §2 : risque NET par devise (un achat EURUSD = +EUR, -USD)."""
+        cap = self.cfg.max_currency_risk_pct
+        if cap is None or ctx.equity <= 0 or ctx.platform not in FOREX_PLATFORMS:
+            return None
+        net: dict[str, float] = {}
+        for r in ctx.open_rows:
+            if r.get("platform") in FOREX_PLATFORMS:
+                for currency, sign in _legs(r["market"], r["side"]):
+                    net[currency] = net.get(currency, 0.0) + sign * _row_risk(r) / ctx.equity * 100
+        for currency, sign in _legs(ctx.symbol, ctx.side):
+            total = net.get(currency, 0.0) + sign * ctx.risk_pct
+            # refus seulement si l'entrée AGGRAVE l'exposition (une couverture reste permise)
+            if abs(total) > cap + 1e-9 and abs(total) > abs(net.get(currency, 0.0)):
+                return Verdict(self.name, True, f"risque net {currency} {abs(total):.1f} % > "
+                                                f"{cap:g} % du capital")
         return None
 
     def _losses(self, ctx: AdvisorContext) -> Verdict | None:

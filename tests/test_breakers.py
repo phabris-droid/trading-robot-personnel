@@ -97,7 +97,7 @@ def test_isolated_aberrant_read_triggers_nothing(br):
 def test_drop_confirmed_on_next_cycle_triggers(br):
     br.update_equity("binance", 100.0)
     assert br.update_equity("binance", 80.0) == ["lecture_a_confirmer"]
-    assert set(br.update_equity("binance", 80.0)) == {"pause_jour", "regle1", "plancher"}
+    assert set(br.update_equity("binance", 80.0)) == {"pause_jour", "pause_semaine", "regle1", "plancher"}
 
 
 def test_isolated_spike_does_not_inflate_the_peak(br):
@@ -240,3 +240,37 @@ def test_drawdown_bound_needs_two_readings_and_never_moves_the_peak():
     assert br.check_drawdown_bound("binance", 80.0) == ["regle1", "plancher"]
     assert br._state("binance").peak == 100.0
     assert br.check_drawdown_bound("binance", float("inf")) == []
+
+
+# --- 21 déc. : un virement vers Earn n'est pas une perte (le plancher comptait -100 %) ---------
+
+def test_withdrawal_to_earn_is_not_a_loss_and_never_triggers_the_floor(br):
+    """Régression : 46,52 $ en Spot puis 0 $ (argent placé en Earn par le propriétaire) donnait
+    « baisse de 100 % » et bloquait tout."""
+    br.update_equity("binance", 46.52)
+    assert br.update_equity("binance", 0.5, True) == ["lecture_a_confirmer"]
+    events = br.update_equity("binance", 0.5, True)                # confirmée au cycle suivant
+    assert "mouvement_detecte" in events and "plancher" not in events and "pause_jour" not in events
+    assert br.floor_reached("binance") == ""
+    assert br.drawdown_pct("binance") == pytest.approx(0.0)
+    assert br.can_enter("binance", [], 0) is None
+
+
+def test_without_the_engine_certificate_a_drop_is_always_a_loss(br):
+    """Position ou trade en cours (movement_ok = False) : jamais de mouvement supposé."""
+    br.update_equity("binance", 100.0)
+    br.update_equity("binance", 70.0)
+    events = br.update_equity("binance", 70.0)
+    assert "mouvement_detecte" not in events and "pause_jour" in events
+
+
+def test_loss_after_a_withdrawal_is_measured_from_the_new_level(br, clock):
+    br.update_equity("binance", 100.0)
+    br.update_equity("binance", 50.0, True)
+    br.update_equity("binance", 50.0, True)                        # retrait de 50 $
+    clock["now"] += 86_400 * 2
+    assert "plancher" not in br.update_equity("binance", 45.0)     # -10 % du nouveau niveau
+    clock["now"] += 86_400 * 2
+    br.update_equity("binance", 42.0)
+    clock["now"] += 86_400 * 2
+    assert "plancher" in br.update_equity("binance", 39.9)         # -20,2 % du plus haut ramené à 50

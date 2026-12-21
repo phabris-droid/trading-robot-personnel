@@ -242,3 +242,7 @@ __marimo__/
 __pycache__/
 *.pyc
 .env
+
+# résultats de la validation V3 (régénérés par scripts/validation_v3.py)
+data/pipeline.json
+data/registre_essais.jsonl
