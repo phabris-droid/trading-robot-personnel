@@ -64,8 +64,9 @@ jobs:
           tags: |
             ${{ steps.nom.outputs.image }}:prod
             ${{ steps.nom.outputs.image }}:${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # sans cache : sinon la couche « apt-get upgrade » (correctifs de sécurité) peut dater
+          # d'un ancien build et faire échouer l'analyse Trivy ci-dessous
+          no-cache: true
       - name: 2. Démarrage de l'image candidate (sans .env, /health)
         env:
           REF: ${{ steps.nom.outputs.image }}:${{ github.sha }}
