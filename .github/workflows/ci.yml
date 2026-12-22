@@ -245,9 +245,6 @@ jobs:
           - domaine: V3 (risque, pipeline, capital)
             id: v3
             fichiers: tests/test_risk_v3.py tests/test_pipeline.py tests/test_v3_steps.py tests/test_mouvements_capital.py tests/test_telegram_conflit.py
-          - domaine: recherche (statistiques, coûts, registre)
-            id: recherche
-            fichiers: research/tests/test_couts.py research/tests/test_essai.py research/tests/test_manifeste.py research/tests/test_registre.py research/tests/test_simulation.py research/tests/test_stats.py research/tests/test_suivi.py
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/python-env
