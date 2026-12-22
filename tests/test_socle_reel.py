@@ -4,6 +4,7 @@ En réel, aucune nouvelle entrée sans socle présent, lisible, valide et REMPLI
 signal automatique, bouton autonome, proposition validée, ouverture forcée (/ouvrir et tableau
 de bord). Les positions déjà ouvertes restent gérées. Le démo est inchangé."""
 import copy
+import dataclasses
 import inspect
 import json
 from pathlib import Path
@@ -294,6 +295,27 @@ def test_losses_before_the_real_start_date_are_ignored(tmp_path):
     moteur, _b, journal, _a = _live(tmp_path, _ecrire(tmp_path, d))
     journal.save_trade("p1", "binance", "BTCUSDT", "buy", 1.0, 100.0, 50.0, -50.0, 0.1)
     assert moteur._real_lock() is None
+
+
+def test_unreadable_real_start_date_blocks_instead_of_crashing(tmp_path):
+    """Non-régression (CI du 22/12 : ruff S101) : plus d'assert ; date illisible = entrées bloquées."""
+    chemin = _ecrire(tmp_path, _rempli())
+    moteur, _b, _j, _a = _live(tmp_path, chemin)
+    verdict = socle.verifier(str(chemin))
+    assert verdict.socle is not None
+    # model_copy ne revalide pas : simule une date devenue illisible après la lecture
+    limite = verdict.socle.limite_perte.model_copy(update={"reel_depuis": "pas-une-date"})
+    verdict = dataclasses.replace(
+        verdict, socle=verdict.socle.model_copy(update={"limite_perte": limite}))
+    assert verdict.socle is not None
+    assert socle.debut_du_reel_ts(verdict.socle) is None
+    original = socle.verifier
+    socle.verifier = lambda _p: verdict
+    try:
+        verrou = moteur._real_lock()
+    finally:
+        socle.verifier = original
+    assert verrou and "date de début du réel illisible" in verrou
 
 
 def test_demo_mode_is_unchanged(tmp_path):

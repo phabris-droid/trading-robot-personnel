@@ -553,6 +553,9 @@ class Engine:
             return [{"verrou": "socle", "raison": verdict.raison}]
         limite = verdict.socle.limite_perte
         since = socle.debut_du_reel_ts(verdict.socle)
+        if since is None:
+            return [{"verrou": "limite de perte",
+                     "raison": "date de début du réel illisible : aucune entrée"}]
         loss = self._realized_loss(since)
         if loss is None:
             return [{"verrou": "limite de perte",

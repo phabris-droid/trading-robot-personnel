@@ -111,10 +111,11 @@ def _date(texte: str) -> dt.date | None:
         return None
 
 
-def debut_du_reel_ts(socle: Socle) -> float:
-    """Minuit UTC de `reel_depuis` (la date a déjà été validée par `lire`)."""
+def debut_du_reel_ts(socle: Socle) -> float | None:
+    """Minuit UTC de `reel_depuis` ; None si la date est illisible (l'appelant doit alors BLOQUER)."""
     jour = _date(socle.limite_perte.reel_depuis)
-    assert jour is not None
+    if jour is None:
+        return None
     return dt.datetime(jour.year, jour.month, jour.day, tzinfo=dt.UTC).timestamp()
 
 
