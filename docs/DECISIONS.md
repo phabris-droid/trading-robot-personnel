@@ -66,3 +66,15 @@ par marché. Hors image, géré à la main : `.env` (dont le mode réel), nginx,
   heure au plus (Telegram, journal, tableau de bord). Une erreur isolée est seulement notée.
 - Un bot par programme : le jeton du serveur ne doit pas être dans le `.env` d'un PC.
 - À faire par le propriétaire : `/revoke` dans BotFather (le jeton a été visible sur une capture).
+
+## Sécurité du réel (22 déc.), branche `securite-reel-2026-12`, non mise en ligne
+- Aucune nouvelle entrée en réel sans fichier socle rempli et autorisation écrite du propriétaire ;
+  fichier absent, illisible ou moins strict que les critères gelés = bloqué. Le robot ne peut pas l'écrire.
+- Perte totale maximale en réel : 10 $ depuis la date de début du réel, puis plus d'entrée.
+- `/tout_arreter` coupe les entrées ; `/reprendre` ne lève que ce verrou manuel.
+- Les positions ouvertes restent gérées : les verrous ne bloquent que les nouvelles entrées.
+- Mesure des six règles en service (62 mois, 1 h) : 43,5 entrées par mois, aucune rentable (§10 du rapport).
+- Aucune stratégie modifiée. Mise en ligne : `docs/DEPLOIEMENT_SECURITE_REEL.md` ; le propriétaire pose
+  lui-même `docker-compose.prod.yml` et le dossier `/opt/tradebot/socle` sur le VPS.
+- Essais à blanc : seul le suivi aux critères gelés compte ; les autres sont des doublons à fermer
+  (décision du propriétaire en attente).

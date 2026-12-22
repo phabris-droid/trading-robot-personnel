@@ -93,7 +93,8 @@ def main() -> int:
     scheduler.start()
     # /health = moteur vivant : dernier cycle de moins de N min (chien de garde, CDC §8)
     configure_health(lambda: engine.last_cycle_ts,
-                     settings.engine.watchdog_minutes * 60 + 2 * settings.cycle_seconds)
+                     settings.engine.watchdog_minutes * 60 + 2 * settings.cycle_seconds,
+                     locks=lambda: [v["verrou"] for v in engine.verrous()])
     configure_engine(engine)
     _start_dashboard(settings.dashboard.port, env, settings.mode,
                      Path(settings.db_path).parent / "mot_de_passe_tableau.json")

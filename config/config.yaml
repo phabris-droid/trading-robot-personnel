@@ -218,6 +218,7 @@ engine:
   require_admissible: true         # aucune position réelle sans validation V3 réussie (CDC V3 §4)
   owner_validation: true           # true : le robot propose, le propriétaire ouvre d'un clic
   proposal_valid_minutes: 60       # durée de validité d'une proposition (après la clôture)
+  socle_path: /app/socle/socle_reel.yaml   # réel : sans socle rempli, aucune nouvelle entrée
 
 costs:                             # frais et spread : taille de position, backtest, P&L estimé
   # stop_slippage_pct (A5) : glissement prudent d'un stop, backtest seulement (à confirmer J1)

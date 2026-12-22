@@ -42,7 +42,7 @@ from tradebot.execution.orders import open_trade, record_position, resolve_uncer
 from tradebot.execution.reconciliation import reconcile
 from tradebot.journal import EVENT_LEVELS, Journal, JournalUnavailable
 from tradebot.logs import log
-from tradebot.risk import rules
+from tradebot.risk import rules, socle
 from tradebot.risk.breakers import FOREX_PLATFORMS, Breakers, utc_day, utc_midnight
 from tradebot.performance import SUSPENSIONS_KEY
 from tradebot.risk.sizing import position_size
@@ -190,6 +190,7 @@ class Engine:
         # l'arrêt d'urgence ni le battement de cœur
         self._step("connexion", lambda: self._connect(now))
         self._step("capital", self._read_equity)
+        self._step("verrous du réel", self._announce_locks)
         self._step("ordres incertains", lambda: self._resolve_uncertain(now))
         self._step("positions", self._manage_positions)
         self._step("règles", lambda: self._apply_rules(now))
@@ -533,6 +534,80 @@ class Engine:
                 return "stratégie non admissible (validation V3) : pas de position réelle"
         return None
 
+    # --- verrous du RÉEL (mission « sécurité du réel », 22 déc.) ------------------------------------
+    # Ils bloquent seulement les NOUVELLES entrées : stops, sorties et réconciliation continuent.
+
+    def _realized_loss(self, since_ts: float) -> float | None:
+        """Perte cumulée (positive) des trades fermés depuis `since_ts` ; None si illisible."""
+        rows = self._j("trades_since", since_ts)
+        if rows is None:
+            return None
+        return max(0.0, -sum(float(r["pnl"]) for r in rows))
+
+    def _global_locks(self) -> list[dict]:
+        """Verrous qui bloquent toute nouvelle entrée RÉELLE : socle, puis limite de perte."""
+        if self.settings.mode != "live":
+            return []
+        verdict = socle.verifier(self.settings.engine.socle_path)
+        if not verdict.rempli or verdict.socle is None:
+            return [{"verrou": "socle", "raison": verdict.raison}]
+        limite = verdict.socle.limite_perte
+        since = socle.debut_du_reel_ts(verdict.socle)
+        loss = self._realized_loss(since)
+        if loss is None:
+            return [{"verrou": "limite de perte",
+                     "raison": "pertes réelles illisibles (journal indisponible) : aucune entrée"}]
+        if loss >= limite.perte_totale_max_usd:
+            return [{"verrou": "limite de perte",
+                     "raison": f"perte de {loss:.2f} $ depuis le {limite.reel_depuis} "
+                               f"(limite {limite.perte_totale_max_usd:g} $) : aucune entrée"}]
+        return []
+
+    def _real_lock(self) -> str | None:
+        locks = self._global_locks()
+        if not locks:
+            return None
+        return "; ".join(f"verrou {lock['verrou']} : {lock['raison']}" for lock in locks)
+
+    def _entry_lock(self) -> str | None:
+        """Raison de refuser TOUTE nouvelle entrée, quel que soit le chemin : /tout_arreter
+        (démo comme réel) puis verrous du réel."""
+        halt = self.control.get("halt")
+        if halt:
+            return f"tout arrêté ({halt}) : /reprendre pour relancer les entrées"
+        return self._real_lock()
+
+    def verrous(self) -> list[dict]:
+        """Verrous actifs du réel, pour /statut, /health et le tableau de bord (vide en démo)."""
+        if self.settings.mode != "live":
+            return []
+        out = self._global_locks()
+        if self.settings.engine.require_admissible:
+            with suppress(Exception):             # affichage seulement
+                report = performance.load_pipeline(self.pipeline_path)
+                non_admis = sorted(
+                    m.symbol for m in self.settings.markets if m.enabled
+                    and (report.get((m.symbol, m.strategy)) or {}).get("verdict") != "ADMISSIBLE")
+                if non_admis:
+                    out.append({"verrou": "admissibilité (pipeline V3)",
+                                "raison": f"{len(non_admis)} marché(s) non admis : "
+                                          f"{', '.join(non_admis)}"})
+        return out
+
+    def _announce_locks(self) -> None:
+        """Dit quel verrou bloque les entrées réelles, au démarrage puis à chaque changement."""
+        if self.settings.mode != "live":
+            return
+        locks = self.verrous()
+        if locks:
+            self.alert("critical", "ENTRÉES RÉELLES BLOQUÉES — "
+                       + " | ".join(f"{lock['verrou']} : {lock['raison']}" for lock in locks)
+                       + ". Les positions ouvertes restent gérées (stops, sorties).",
+                       key="verrous")
+        else:
+            self.alert("warning", "Entrées réelles AUTORISÉES : socle rempli, limite de perte "
+                                  "respectée, marchés admis.", key="verrous")
+
     def _software_stop(self, row: dict, broker) -> None:
         """Audit trading n° 6 : même quand la vérification du stop chez la plateforme échoue,
         le stop logiciel reste actif (prix acheteur / vendeur contre le stop du journal)."""
@@ -780,6 +855,10 @@ class Engine:
         symbol = market.symbol
         if self.journal is None:                  # jamais d'ordre sans journal
             return
+        locked = self._entry_lock()               # dernier contrôle avant tout ordre
+        if locked:
+            self.alert("critical", f"{symbol} : ouverture refusée au dernier contrôle — {locked}")
+            return
         with suppress(Exception):                 # prix attendu : mesure du glissement
             bid, ask = broker.quote(symbol)
             self._j("set_state", f"expected:{symbol[:12]}-{last_ts}",
@@ -929,6 +1008,11 @@ class Engine:
         # (rentable sur 12 mois, frais compris) est tradé ; en démo, tout continue
         # 14 déc. (propriétaire) : le verdict ne bloque plus, ni en validation ni en mode
         # autonome (décision explicite) ; il reste affiché et signalé à l'ouverture
+        # 22 déc. : verrous du réel et /tout_arreter d'abord, pour TOUS les chemins d'entrée
+        # (signal automatique, bouton autonome, proposition validée, ouverture forcée)
+        locked = self._entry_lock()
+        if locked:
+            return locked
         blocked = self._strategy_block(symbol)
         if blocked:
             return blocked
@@ -1488,6 +1572,11 @@ class Engine:
                     f"({'achat seul' if market.sides == ['buy'] else ', '.join(market.sides)}).")
         if self.control["emergency"]:
             return "Refusé : arrêt d'urgence en cours."
+        # refus immédiat et clair (verrous du réel, /tout_arreter, stratégie suspendue ou non
+        # admissible), pas seulement au cycle suivant
+        locked = self._entry_lock() or self._strategy_block(market.symbol)
+        if locked:
+            return f"Refusé : {locked}."
         with self._lock:
             self._requests.append({"type": "ouvrir", "symbol": market.symbol, "side": side})
         return (f"Ouverture forcée de {market.symbol} ({'achat' if side == 'buy' else 'vente'}) "
@@ -1553,6 +1642,11 @@ class Engine:
             self.alert("warning", f"{symbol} : ouverture forcée refusée — {why}")
             return
         last_ts = int(df["close_ts"].iloc[-1]) if len(df) else int(self._clock())
+        locked = self._entry_lock()               # dernier contrôle : en réel, rien ne passe outre
+        if locked:
+            self.alert("critical", f"{symbol} : ouverture forcée refusée au dernier contrôle — "
+                                   f"{locked}")
+            return
         # D2 : les analystes AVERTISSENT seulement (le propriétaire décide), décisions journalisées
         warned = self._advisors_block(market, sig, df, last_ts,
                                       self._real_risk_pct(market, sig, qty))
@@ -1651,7 +1745,8 @@ class Engine:
         base: dict[str, Any] = {"emergency": False, "attempts": 0, "paused": "", "markets": {},
                                 "paused_origin": "", "auto": [], "rule2_day": {},
                                 "suggestions": [], "gain_done": [], "gain_ref": {},
-                                "next_sid": 1, "proposals": [], "autonomous": False}
+                                "next_sid": 1, "proposals": [], "autonomous": False,
+                                "halt": ""}      # /tout_arreter : aucune entrée, même forcée
         if saved:
             try:
                 loaded = json.loads(saved)
@@ -1675,7 +1770,8 @@ class Engine:
                         or not isinstance(loaded.get("gain_done", []), list) \
                         or not isinstance(loaded.get("gain_ref", {}), dict) \
                         or not isinstance(loaded.get("proposals", []), list) \
-                        or not isinstance(loaded.get("autonomous", False), bool):
+                        or not isinstance(loaded.get("autonomous", False), bool) \
+                        or not isinstance(loaded.get("halt", ""), str):
                     raise ValueError("état du moteur : causes de pause illisibles")
                 base.update(loaded)
             except (TypeError, ValueError):
@@ -1697,6 +1793,7 @@ class Engine:
             if self.control["emergency"]:
                 loaded.update(emergency=True, attempts=self.control["attempts"])
             loaded["paused"] = self.control["paused"] or loaded["paused"]
+            loaded["halt"] = self.control.get("halt") or loaded.get("halt", "")   # jamais perdu
             loaded["markets"].update(self.paused)
             known = {(c["origin"], c["platform"], c["market"]) for c in loaded["auto"]}
             loaded["auto"] += [c for c in self.control.get("auto", [])
@@ -1742,6 +1839,27 @@ class Engine:
             self._save_control()
         self.alert("warning", f"Entrées en pause : {reason}")
 
+    def stop_all_entries(self, reason: str = "demande du propriétaire") -> str:
+        """/tout_arreter : plus AUCUNE nouvelle entrée, par aucun chemin (signal, bouton autonome,
+        proposition validée, ouverture forcée). Propositions en attente annulées, bouton
+        autonome coupé. Les positions ouvertes restent gérées (stops, sorties) et RIEN n'est
+        fermé : pour fermer, /urgence puis ARRÊT. Levé seulement par /reprendre."""
+        with self._lock:
+            self.control["paused"] = f"tout arrêter ({reason})"
+            self.control["paused_origin"] = rules.MANUELLE
+            self.control["halt"] = reason
+            self.control["proposals"] = []
+            self.control["autonomous"] = False
+            self._requests = [r for r in self._requests
+                              if r.get("type") not in ("proposition", "ouvrir")]
+            self._save_control()
+        message = ("TOUT ARRÊTÉ : plus aucune nouvelle entrée (signal, bouton autonome, "
+                   "proposition, ouverture forcée) ; propositions annulées, mode autonome coupé. "
+                   "Les positions ouvertes restent gérées, rien n'est fermé. Pour tout fermer : "
+                   "/urgence. Pour relancer les entrées : /reprendre.")
+        self.alert("critical", f"{message} ({reason})")
+        return message
+
     def resume_entries(self) -> None:
         """/reprendre : refusé tant qu'un arrêt d'urgence n'a pas tout fermé."""
         with self._lock:
@@ -1749,6 +1867,7 @@ class Engine:
             if not refused:
                 self.control["paused"] = ""
                 self.control["paused_origin"] = ""
+                self.control["halt"] = ""       # /tout_arreter levé par le propriétaire seul
                 markets = sorted(self.paused)
                 self.paused.clear()             # K8 : /reprendre lève aussi les pauses par marché
                 # D2 : ▶ Reprendre lève AUSSI les causes automatiques (règles 1, 2, plancher)

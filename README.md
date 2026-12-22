@@ -7,7 +7,22 @@ avec 100 $ par plateforme quand `/pret` affiche PRÊT (cahier des charges, secti
 > Le robot ne garantit aucun gain. Les CFD sont des produits à effet de levier ;
 > la majorité des comptes particuliers y perdent de l'argent.
 
-## État au 21 décembre 2026 (à lire en premier)
+## État au 22 décembre 2026 (sécurité du réel, à lire en premier)
+
+**Prêt sur la branche `securite-reel-2026-12` (partie de `prod` 92f62b6), ni commité, ni poussé, ni mis en
+ligne** : le réel est verrouillé par un « socle » (`/opt/tradebot/socle/socle_reel.yaml`, lecture seule
+pour le robot), plus une limite de perte totale (10 $), `/tout_arreter`, et un état des verrous dans
+`/statut`, le tableau de bord et `/health`. Les six règles sont refusées en réel par tous les chemins
+d'entrée (preuve : `docs/RAPPORT_PROJET_2026-12-22.md` §10). Procédure de mise en ligne et contrôles :
+`docs/DEPLOIEMENT_SECURITE_REEL.md`. 718 tests, ruff et mypy propres.
+
+**Mesure du 22 déc. (62 mois, règles 1 h réelles)** : environ 43 entrées par mois sur les six marchés,
+facteur de profit 0,71 à 0,98, aucune règle rentable (−100 $ sur six comptes de 100 $ en 5 ans). Le
+robot ne gagne pas d'argent avec ces règles ; le verrou le protège, il ne le rend pas gagnant.
+
+---
+
+## État au 21 décembre 2026
 
 **En ligne** (mode réel, autonome, mais **en pause**, aucun trade depuis le début) : le robot voit un
 capital Binance de 0 $ parce que l'argent est dans Earn, donc la règle « plancher » bloque toutes

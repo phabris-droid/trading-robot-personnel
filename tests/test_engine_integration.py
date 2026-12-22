@@ -7,6 +7,7 @@ import sqlite3
 import numpy as np
 import pandas as pd
 import pytest
+from socle_helpers import en_reel
 
 from tradebot.brokers.base import (
     BrokerUnavailable,
@@ -1003,7 +1004,7 @@ def test_live_mode_only_trades_markets_validated_ok(tmp_path):
     """En RÉEL : marché « A_REVOIR », absent ou fichier manquant -> aucune entrée."""
     import json as _json
 
-    live = SETTINGS.model_copy(update={"mode": "live"})
+    live = en_reel(SETTINGS, tmp_path)
     eng = Engine(live, Journal(tmp_path / "tradebot_demo.db", "demo"), connectors={},
                  alert=lambda *_: None, clock=lambda: 1e9)
     eng._equity_ts["binance"] = 1e9
@@ -1384,7 +1385,7 @@ def test_proposal_refused_when_paused_ignored_or_expired(tmp_path):
 def test_unvalidated_market_is_proposed_with_a_warning_in_live(tmp_path):
     """14 déc. : en réel, le verdict n'empêche plus la proposition mais doit être affiché."""
     broker = FakeBroker(DATA)
-    live = _with_validation(True).model_copy(update={"mode": "live"})
+    live = en_reel(_with_validation(True), tmp_path)
     journal = Journal(tmp_path / "tradebot_live.db", "live")
     eng = Engine(live, journal, connectors={"binance": lambda: broker},
                  alert=lambda *_: None,
@@ -1426,7 +1427,7 @@ def test_autonomy_is_kept_after_restart_and_cut_by_emergency_stop(tmp_path):
 
 
 def test_autonomous_robot_opens_every_market_with_its_stop_in_live(tmp_path):
-    live = _with_validation(True).model_copy(update={"mode": "live"})
+    live = en_reel(_with_validation(True), tmp_path)
     broker = FakeBroker(DATA)
     journal = Journal(tmp_path / "tradebot_live.db", "live")
     eng = Engine(live, journal, connectors={"binance": lambda: broker}, alert=lambda *_: None,

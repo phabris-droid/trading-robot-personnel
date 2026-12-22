@@ -244,7 +244,7 @@ jobs:
             fichiers: tests/test_properties.py
           - domaine: V3 (risque, pipeline, capital)
             id: v3
-            fichiers: tests/test_risk_v3.py tests/test_pipeline.py tests/test_v3_steps.py tests/test_mouvements_capital.py tests/test_telegram_conflit.py
+            fichiers: tests/test_risk_v3.py tests/test_pipeline.py tests/test_v3_steps.py tests/test_mouvements_capital.py tests/test_telegram_conflit.py tests/test_socle_reel.py
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: ./.github/actions/python-env

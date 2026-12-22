@@ -244,6 +244,10 @@
       </h2>
       <ol id="evenements" class="events"></ol>
     </section>
+    <section id="bloc-verrous" hidden>
+      <h2>Entrées réelles bloquées</h2>
+      <ol id="verrous" class="events"></ol>
+    </section>
     <section id="bloc-pause" hidden>
       <h2>Causes de pause</h2>
       <ol id="causes" class="events"></ol>
@@ -374,6 +378,11 @@ function journal() {
 let marches = [];
 function regles(s) {
   const causes = s.causes || [], sugg = s.suggestions || [];
+  const verrous = s.verrous || [];
+  $("bloc-verrous").hidden = verrous.length === 0;
+  $("verrous").innerHTML = verrous.map((v) => `<li><div class="meta"><span class="chip warning">verrou</span>` +
+    `<b>${txt(v.verrou)}</b></div><div class="msg">${txt(v.raison)}</div><div class="muted">` +
+    "les positions ouvertes restent gérées (stops, sorties)</div></li>").join("");
   $("bloc-pause").hidden = causes.length === 0;
   $("causes").innerHTML = causes.map((c) => `<li><div class="meta"><span class="chip warning">${txt(c.origin)}</span>` +
     `<b>${txt(c.cible)}</b></div><div class="msg">${txt(c.reason)}</div><div class="muted">` +

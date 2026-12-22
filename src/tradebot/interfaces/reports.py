@@ -60,6 +60,14 @@ def status_message(engine) -> str:
             lines.append(f"• {c['origin']} — {c['cible']} : {c['reason'][:120]} ({lift})")
     else:
         lines.append("Causes de pause : aucune")
+    verrous = engine.verrous() if hasattr(engine, "verrous") else []
+    if verrous:                    # 22 déc. : quel verrou bloque les entrées réelles, et pourquoi
+        lines.append("ENTRÉES RÉELLES BLOQUÉES par :")
+        for v in verrous:
+            lines.append(f"• {v['verrou']} : {v['raison'][:200]}")
+        lines.append("(les positions ouvertes restent gérées : stops et sorties)")
+    elif engine.settings.mode == "live":
+        lines.append("Entrées réelles : autorisées par le socle")
     rows = engine.open_positions()
     lines.append(f"Positions ouvertes : {len(rows)}")
     for r in rows:

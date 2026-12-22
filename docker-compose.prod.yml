@@ -21,6 +21,9 @@ services:
     mem_limit: 1g
     volumes:
       - tradebot-data:/app/data
+      # 22 déc. : socle du réel, propriété de root, en LECTURE SEULE : le robot ne peut jamais
+      # le modifier. Dossier absent ou vide = socle absent = aucune nouvelle entrée en réel.
+      - /opt/tradebot/socle:/app/socle:ro
     ports:
       - "127.0.0.1:8080:8080"
     stop_grace_period: 90s

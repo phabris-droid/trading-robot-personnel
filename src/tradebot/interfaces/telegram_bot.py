@@ -1,6 +1,6 @@
 """Telegram (CDC §7, §8) — commandes acceptées UNIQUEMENT depuis TELEGRAM_OWNER_CHAT_ID :
 /statut /positions /trades /pnl /vie /rapport /news /agenda /audit /pret /pause /reprendre
-/urgence puis taper ARRÊT (60 s, même confirmation que le tableau de bord) ;
+/tout_arreter (plus aucune entrée, rien n'est fermé) ; /urgence puis taper ARRÊT (60 s, même confirmation que le tableau de bord) ;
 /ouvrir <actif> [achat|vente] et /valider <suggestion>, puis /confirmer (60 s) ; /aide.
 
 Notifications automatiques (via `Notifier.send`) : ouvertures et fermetures, blocages par un
@@ -30,7 +30,8 @@ CONFIRM_WINDOW_S = 60
 NO_PREVIEW = LinkPreviewOptions(is_disabled=True)
 
 HELP = ("/statut /positions /trades /pnl /vie /rapport /news /agenda /audit /pret "
-        "/pause /reprendre /urgence (puis taper ARRÊT sous 60 s) "
+        "/pause /reprendre /tout_arreter (plus aucune entrée, rien n'est fermé) "
+        "/urgence (puis taper ARRÊT sous 60 s) "
         "/ouvrir <actif> [achat|vente] /valider <S…> (puis /confirmer sous 60 s) "
         "/strategies /risque /conseillers /suspendre <stratégie> /reactiver <stratégie> <note>")
 SIDES = {"achat": "buy", "buy": "buy", "vente": "sell", "sell": "sell"}
@@ -114,6 +115,8 @@ class Commands:
             e.resume_entries()
             reply = ("Reprise refusée : arrêt d'urgence en cours." if e.control["emergency"]
                      else "Entrées reprises.")
+        elif cmd == "/tout_arreter":
+            reply = e.stop_all_entries("commande /tout_arreter")
         elif cmd == "/urgence" and self.pin and args[:1] != [self.pin]:
             reply = "Code requis : /urgence <code>."
         elif cmd == "/urgence":

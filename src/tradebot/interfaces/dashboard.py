@@ -216,16 +216,19 @@ class _HealthState:
         self.max_age_s = 0.0
         self.clock: Callable[[], float] = time.time
         self.started = time.time()
+        self.locks: Callable[[], list[str]] | None = None   # noms des verrous du réel actifs
 
 
 _health = _HealthState()
 
 
 def configure_health(source: Callable[[], float | None] | None, max_age_s: float,
-                     clock: Callable[[], float] = time.time) -> None:
+                     clock: Callable[[], float] = time.time,
+                     locks: Callable[[], list[str]] | None = None) -> None:
     """/health suit le battement de cœur du moteur : moteur bloqué = conteneur malade.
     `max_age_s` : âge maximal du dernier cycle (chien de garde, CDC §8 : 5 min)."""
     _health.source, _health.max_age_s, _health.clock = source, max_age_s, clock
+    _health.locks = locks
     _health.started = clock()
 
 
@@ -235,16 +238,29 @@ def health():
     if _health.source is None:
         return {"status": "ok"}
     now, last = _health.clock(), _health.source()
+    extra = _health_locks()
     if last is None:
         if now - _health.started <= _health.max_age_s:
-            return {"status": "démarrage"}
-        return JSONResponse({"status": "bloqué", "detail": "aucun cycle du moteur"},
+            return {"status": "démarrage", **extra}
+        return JSONResponse({"status": "bloqué", "detail": "aucun cycle du moteur", **extra},
                             status_code=503)
     age = now - last
     if age > _health.max_age_s:
-        return JSONResponse({"status": "bloqué", "last_cycle_age_s": round(age)},
+        return JSONResponse({"status": "bloqué", "last_cycle_age_s": round(age), **extra},
                             status_code=503)
-    return {"status": "ok", "last_cycle_age_s": round(age)}
+    return {"status": "ok", "last_cycle_age_s": round(age), **extra}
+
+
+def _health_locks() -> dict:
+    """22 déc. : /health dit si les entrées réelles sont bloquées, et par quel verrou. Public :
+    seulement les NOMS des verrous, jamais les raisons détaillées (celles-ci : /statut)."""
+    if _health.locks is None:
+        return {}
+    try:
+        names = _health.locks()
+    except Exception:  # noqa: BLE001 - /health ne doit jamais échouer à cause de cet ajout
+        return {"entrees_reelles": "inconnu"}
+    return {"entrees_reelles": "bloquées" if names else "autorisées", "verrous": list(names)}
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -383,6 +399,7 @@ def state(_user: str = Depends(require_auth)) -> dict:
         "marches_en_pause": e.paused_markets(),   # A4 : copie sous verrou
         # D2 : causes de pause avec origine, suggestions à valider, analyses, marchés ouvrables
         "causes": e.pause_causes(),
+        "verrous": e.verrous(),      # 22 déc. : verrous du réel (socle, limite de perte, admissibilité)
         "suggestions": e.suggestions(),
         "propositions": e.proposals(),
         "autonome": e.autonomous(),

@@ -411,6 +411,8 @@ class EngineCfg(Strict):
     require_admissible: bool = False        # réel : seulement les couples « admissibles » V3
     owner_validation: bool = False
     proposal_valid_minutes: int = Field(default=60, ge=5, le=60)
+    # 22 déc. : socle du RÉEL, lu seulement (dossier monté en lecture seule, propriété de root)
+    socle_path: str = Field(default="/app/socle/socle_reel.yaml", min_length=1, max_length=200)
 
 
 class Reports(Strict):
