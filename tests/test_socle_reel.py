@@ -158,7 +158,7 @@ def _live(tmp_path, chemin_socle, *, autonome=True, admissible=False):
     settings = SETTINGS.model_copy(update={
         "mode": "live",
         "engine": SETTINGS.engine.model_copy(update={
-            "socle_path": str(chemin_socle), "require_admissible": admissible,
+            "socle_path": str(chemin_socle), "require_admissible": admissible, "socle_requis": True,
             "owner_validation": not autonome})})
     broker = FakeBroker(DATA)
     journal = Journal(tmp_path / "tradebot_live.db", "live")
@@ -316,6 +316,51 @@ def test_unreadable_real_start_date_blocks_instead_of_crashing(tmp_path):
     finally:
         socle.verifier = original
     assert verrou and "date de début du réel illisible" in verrou
+
+
+# --- décision du propriétaire du 22 déc. : le réel n'exige plus le socle, la perte reste limitée ---
+
+def _sans_socle(tmp_path, **cfg):
+    moteur, broker, journal, alertes = _live(tmp_path, tmp_path / "absent.yaml")
+    engine = moteur.settings.engine.model_copy(update={"socle_requis": False, **cfg})
+    moteur.settings = moteur.settings.model_copy(update={"engine": engine})
+    return moteur, broker, journal, alertes
+
+
+def test_owner_decision_real_entries_open_without_the_socle(tmp_path):
+    moteur, broker, _j, _a = _sans_socle(tmp_path, reel_depuis="2026-12-22")
+    assert moteur._real_lock() is None
+    _jouer(moteur, broker)
+    assert broker.open_calls                       # le robot ouvre bien des positions en réel
+
+
+def test_owner_decision_loss_limit_from_config_still_blocks(tmp_path):
+    moteur, _b, journal, _a = _sans_socle(tmp_path, perte_totale_max_usd=10.0,
+                                          reel_depuis="2000-01-01")
+    journal.save_trade("p1", "binance", "BTCUSDT", "buy", 1.0, 100.0, 94.0, -6.0, 0.1)
+    assert moteur._real_lock() is None             # 6 $ < 10 $
+    journal.save_trade("p2", "binance", "ETHUSDT", "buy", 1.0, 100.0, 95.0, -4.5, 0.1)
+    verrou = moteur._real_lock()
+    assert verrou and "limite de perte" in verrou  # 10,5 $ >= 10 $ : plus d'entrée
+
+
+def test_owner_decision_tout_arreter_still_blocks(tmp_path):
+    moteur, broker, _j, _a = _sans_socle(tmp_path, reel_depuis="2026-12-22")
+    moteur.stop_all_entries("test")
+    _jouer(moteur, broker, cycles=200)
+    assert broker.open_calls == []
+
+
+def test_owner_decision_is_in_config_yaml():
+    cfg = load_settings("config/config.yaml", env={}).engine
+    assert cfg.socle_requis is False and cfg.require_admissible is False
+    assert cfg.perte_totale_max_usd == 10 and cfg.reel_depuis == "2026-12-22"
+
+
+def test_invalid_real_start_date_in_config_is_refused():
+    with pytest.raises(Exception, match="reel_depuis"):
+        SETTINGS.engine.__class__.model_validate(
+            {**SETTINGS.engine.model_dump(), "reel_depuis": "2026-13-45"})
 
 
 def test_demo_mode_is_unchanged(tmp_path):

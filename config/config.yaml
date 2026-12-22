@@ -215,10 +215,15 @@ engine:
   equity_save_minutes: 5           # A7 : capital journalisé toutes les 5 min (/pret : coupures)
   signal_max_age_minutes: 15       # M6 : signal périmé (robot en retard) -> pas d'entrée
   ignored_balance_max_usdt: 0.5    # reste non reconnu ignoré jusqu'à 0,50 $, au-delà : pause
-  require_admissible: true         # aucune position réelle sans validation V3 réussie (CDC V3 §4)
+  # 22 déc. (DÉCISION DU PROPRIÉTAIRE, risque accepté) : false. Les 6 règles ne sont pas admissibles
+  # (PF 0,71 à 0,98 sur 5 ans) ; le robot ouvre en réel quand même, perte totale limitée (ci-dessous).
+  require_admissible: false
   owner_validation: true           # true : le robot propose, le propriétaire ouvre d'un clic
   proposal_valid_minutes: 60       # durée de validité d'une proposition (après la clôture)
-  socle_path: /app/socle/socle_reel.yaml   # réel : sans socle rempli, aucune nouvelle entrée
+  socle_path: /app/socle/socle_reel.yaml
+  socle_requis: false              # 22 déc. (propriétaire) : le réel n'exige plus le socle rempli
+  perte_totale_max_usd: 10         # verrou qui reste : perte cumulée des trades fermés, puis plus d'entrée
+  reel_depuis: "2026-12-22"         # début du comptage de la perte
 
 costs:                             # frais et spread : taille de position, backtest, P&L estimé
   # stop_slippage_pct (A5) : glissement prudent d'un stop, backtest seulement (à confirmer J1)

@@ -2,6 +2,12 @@
 
 Préparé le 22 décembre 2026. **Rien de ceci n'a été exécuté** : ni commit, ni push, ni commande sur le VPS.
 
+> **Mise à jour du 22/12 (décision du propriétaire)** : `config.yaml` met `socle_requis: false` et
+> `require_admissible: false` ; le robot ouvre donc des positions en réel. Verrou conservé : perte totale
+> de 10 $ depuis le 22/12/2026, puis plus d'entrée. Les contrôles « bloquées par : socle » ci-dessous valent
+> seulement si `socle_requis` est remis à `true`. Contrôle à faire à la place : `/statut` doit dire
+> « Entrées réelles : AUTORISÉES sans socle … limite de perte totale 10 $ ».
+
 ## Ce qui change en ligne
 - Le robot n'ouvre plus **aucune nouvelle position en réel** tant que le fichier « socle »
   (`/opt/tradebot/socle/socle_reel.yaml`) n'est pas rempli ET autorisé par le propriétaire.

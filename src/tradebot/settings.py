@@ -5,6 +5,7 @@ place d'un nombre ou un paramètre inconnu bloque le démarrage avec un message 
 """
 from __future__ import annotations
 
+import datetime as dt
 import os
 import re
 from pathlib import Path, PurePosixPath
@@ -413,6 +414,20 @@ class EngineCfg(Strict):
     proposal_valid_minutes: int = Field(default=60, ge=5, le=60)
     # 22 déc. : socle du RÉEL, lu seulement (dossier monté en lecture seule, propriété de root)
     socle_path: str = Field(default="/app/socle/socle_reel.yaml", min_length=1, max_length=200)
+    # 22 déc. (DÉCISION DU PROPRIÉTAIRE, risque accepté) : False = le réel n'exige plus le socle
+    # rempli ; la limite de perte ci-dessous reste le verrou. True (défaut) = socle obligatoire.
+    socle_requis: bool = True
+    perte_totale_max_usd: float = Field(default=10.0, gt=0, le=100)
+    reel_depuis: str = Field(default="2026-12-22", pattern=r"^\d{4}-\d{2}-\d{2}$")
+
+    @field_validator("reel_depuis")
+    @classmethod
+    def _date_valide(cls, v: str) -> str:
+        try:
+            dt.date.fromisoformat(v)
+        except ValueError as exc:
+            raise ValueError("reel_depuis doit être une vraie date AAAA-MM-JJ") from exc
+        return v
 
 
 class Reports(Strict):

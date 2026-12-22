@@ -548,11 +548,18 @@ class Engine:
         """Verrous qui bloquent toute nouvelle entrée RÉELLE : socle, puis limite de perte."""
         if self.settings.mode != "live":
             return []
-        verdict = socle.verifier(self.settings.engine.socle_path)
-        if not verdict.rempli or verdict.socle is None:
-            return [{"verrou": "socle", "raison": verdict.raison}]
-        limite = verdict.socle.limite_perte
-        since = socle.debut_du_reel_ts(verdict.socle)
+        cfg = self.settings.engine
+        if cfg.socle_requis:
+            verdict = socle.verifier(cfg.socle_path)
+            if not verdict.rempli or verdict.socle is None:
+                return [{"verrou": "socle", "raison": verdict.raison}]
+            limite = verdict.socle.limite_perte
+            since = socle.debut_du_reel_ts(verdict.socle)
+        else:
+            # décision du propriétaire (22 déc.) : limite de perte lue dans config.yaml
+            limite = socle.LimitePerte(perte_totale_max_usd=cfg.perte_totale_max_usd,
+                                       reel_depuis=cfg.reel_depuis)
+            since = socle.debut_du_reel_ts_texte(cfg.reel_depuis)
         if since is None:
             return [{"verrou": "limite de perte",
                      "raison": "date de début du réel illisible : aucune entrée"}]
@@ -597,6 +604,12 @@ class Engine:
                                           f"{', '.join(non_admis)}"})
         return out
 
+    def verrou_perte_txt(self) -> str:
+        """Phrase courte pour les alertes : limite de perte en vigueur."""
+        cfg = self.settings.engine
+        return f"{cfg.perte_totale_max_usd:g} $ depuis le {cfg.reel_depuis}" if not cfg.socle_requis \
+            else "du socle"
+
     def _announce_locks(self) -> None:
         """Dit quel verrou bloque les entrées réelles, au démarrage puis à chaque changement."""
         if self.settings.mode != "live":
@@ -608,8 +621,10 @@ class Engine:
                        + ". Les positions ouvertes restent gérées (stops, sorties).",
                        key="verrous")
         else:
-            self.alert("warning", "Entrées réelles AUTORISÉES : socle rempli, limite de perte "
-                                  "respectée, marchés admis.", key="verrous")
+            cfg = self.settings.engine
+            self.alert("warning", "Entrées réelles AUTORISÉES"
+                       + ("" if cfg.socle_requis else " SANS SOCLE (décision du propriétaire du 22/12)")
+                       + f" : limite de perte totale {self.verrou_perte_txt()}.", key="verrous")
 
     def _software_stop(self, row: dict, broker) -> None:
         """Audit trading n° 6 : même quand la vérification du stop chez la plateforme échoue,

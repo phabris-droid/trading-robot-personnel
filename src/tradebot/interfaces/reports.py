@@ -67,7 +67,11 @@ def status_message(engine) -> str:
             lines.append(f"• {v['verrou']} : {v['raison'][:200]}")
         lines.append("(les positions ouvertes restent gérées : stops et sorties)")
     elif engine.settings.mode == "live":
-        lines.append("Entrées réelles : autorisées par le socle")
+        if engine.settings.engine.socle_requis:
+            lines.append("Entrées réelles : autorisées par le socle")
+        else:
+            lines.append("Entrées réelles : AUTORISÉES sans socle (décision du propriétaire, 22/12) ; "
+                         f"limite de perte totale {engine.settings.engine.perte_totale_max_usd:g} $")
     rows = engine.open_positions()
     lines.append(f"Positions ouvertes : {len(rows)}")
     for r in rows:

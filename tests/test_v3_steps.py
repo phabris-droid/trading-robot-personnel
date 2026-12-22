@@ -104,11 +104,14 @@ def test_emergency_stop_asks_for_the_code(tmp_path):
 
 # --- 21 déc. : revue quant, étapes 2 et 3 -------------------------------------------------------
 
-def test_config_ships_with_the_profitability_guard_on():
-    """Étape 2 : la protection de rentabilité (CDC V3 §4) est active par défaut en réel."""
+def test_config_real_guards_follow_the_owner_decision_of_22_dec():
+    """22 déc. (DÉCISION DU PROPRIÉTAIRE, risque accepté) : le réel n'exige plus l'admissibilité V3
+    ni le socle ; le verrou qui reste est la perte totale maximale. Remettre `true` re-verrouille."""
     from tradebot.settings import load_settings
 
-    assert load_settings("config/config.yaml", env={}).engine.require_admissible is True
+    cfg = load_settings("config/config.yaml", env={}).engine
+    assert cfg.require_admissible is False and cfg.socle_requis is False
+    assert 0 < cfg.perte_totale_max_usd <= 10
 
 
 def test_engine_certifies_a_movement_only_without_position_or_recent_trade(tmp_path):

@@ -67,7 +67,18 @@ par marché. Hors image, géré à la main : `.env` (dont le mode réel), nginx,
 - Un bot par programme : le jeton du serveur ne doit pas être dans le `.env` d'un PC.
 - À faire par le propriétaire : `/revoke` dans BotFather (le jeton a été visible sur une capture).
 
-## Sécurité du réel (22 déc.), branche `securite-reel-2026-12`, non mise en ligne
+## DÉCISION DU PROPRIÉTAIRE (22 déc., après l'étape 4) : le robot ouvre en réel
+Demande explicite : « mon robot doit ouvrir des positions en réel ». Risque expliqué avant : les 6 règles
+perdent sur 5 ans (PF 0,71 à 0,98, environ −20 $ par an sur 600 $). Appliqué dans `config/config.yaml` :
+- `engine.require_admissible: false` (aucune des 6 règles n'est admissible) ;
+- `engine.socle_requis: false` : le fichier socle n'est plus exigé (le code du socle reste, `true` le rétablit) ;
+- verrou conservé : perte totale maximale `perte_totale_max_usd: 10` $ depuis `reel_depuis: 2026-12-22`
+  (trades fermés), puis plus aucune entrée ;
+- conservés aussi : stops chez la plateforme, plafonds de risque, disjoncteurs, `/tout_arreter`,
+  `owner_validation` (le bouton autonome du tableau de bord reste le commutateur).
+Aucune stratégie modifiée. Pour re-verrouiller : `socle_requis: true` et `require_admissible: true`.
+
+## Sécurité du réel (22 déc.), branche `securite-reel-2026-12`
 - Aucune nouvelle entrée en réel sans fichier socle rempli et autorisation écrite du propriétaire ;
   fichier absent, illisible ou moins strict que les critères gelés = bloqué. Le robot ne peut pas l'écrire.
 - Perte totale maximale en réel : 10 $ depuis la date de début du réel, puis plus d'entrée.

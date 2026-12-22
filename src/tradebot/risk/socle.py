@@ -113,7 +113,12 @@ def _date(texte: str) -> dt.date | None:
 
 def debut_du_reel_ts(socle: Socle) -> float | None:
     """Minuit UTC de `reel_depuis` ; None si la date est illisible (l'appelant doit alors BLOQUER)."""
-    jour = _date(socle.limite_perte.reel_depuis)
+    return debut_du_reel_ts_texte(socle.limite_perte.reel_depuis)
+
+
+def debut_du_reel_ts_texte(texte: str) -> float | None:
+    """Même calcul à partir d'une date AAAA-MM-JJ (limite de perte lue dans config.yaml)."""
+    jour = _date(texte)
     if jour is None:
         return None
     return dt.datetime(jour.year, jour.month, jour.day, tzinfo=dt.UTC).timestamp()

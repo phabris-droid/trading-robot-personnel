@@ -9,8 +9,11 @@ avec 100 $ par plateforme quand `/pret` affiche PRÊT (cahier des charges, secti
 
 ## État au 22 décembre 2026 (sécurité du réel, à lire en premier)
 
-**Prêt sur la branche `securite-reel-2026-12` (partie de `prod` 92f62b6), ni commité, ni poussé, ni mis en
-ligne** : le réel est verrouillé par un « socle » (`/opt/tradebot/socle/socle_reel.yaml`, lecture seule
+**Décision du propriétaire (22/12) : le robot ouvre en réel sans socle ni admissibilité** (`socle_requis: false`,
+`require_admissible: false`), avec une perte totale limitée à 10 $ (`docs/DECISIONS.md`). Les six règles perdent
+sur 5 ans : risque accepté.
+
+**Code de sécurité** : le réel peut être verrouillé par un « socle » (`/opt/tradebot/socle/socle_reel.yaml`, lecture seule
 pour le robot), plus une limite de perte totale (10 $), `/tout_arreter`, et un état des verrous dans
 `/statut`, le tableau de bord et `/health`. Les six règles sont refusées en réel par tous les chemins
 d'entrée (preuve : `docs/RAPPORT_PROJET_2026-12-22.md` §10). Procédure de mise en ligne et contrôles :
