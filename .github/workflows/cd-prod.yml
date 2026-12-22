@@ -102,8 +102,16 @@ jobs:
         run: |
           # en cas d'échec, la cause est affichée dans une annotation lisible sans connexion
           erreur() { echo "::error title=Publication GHCR::$1 : $(tail -n 4 /tmp/push.log | tr '\n' ' ')"; exit 1; }
-          docker push "$IMG:${GITHUB_SHA}" >/tmp/push.log 2>&1 || erreur "push du commit"
-          docker push "$IMG:prod" >/tmp/push.log 2>&1 || erreur "push de l'étiquette prod"
+          # GHCR refuse parfois une couche (« unknown blob ») de façon passagère : 3 essais
+          pousser() {
+            for essai in 1 2 3; do
+              docker push "$1" >/tmp/push.log 2>&1 && return 0
+              sleep $((essai * 10))
+            done
+            return 1
+          }
+          pousser "$IMG:${GITHUB_SHA}" || erreur "push du commit"
+          pousser "$IMG:prod" || erreur "push de l'étiquette prod"
           digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMG:${GITHUB_SHA}" 2>/tmp/push.log) || erreur "lecture de l'empreinte"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           echo "sha=${digest#*@}" >> "$GITHUB_OUTPUT"
