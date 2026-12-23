@@ -1,0 +1,9 @@
+période : 2024-12-23 -> 2026-12-18 ; candidate : V5
+candidate V5                           -1.9 %/an  volatilité   7.0 %  Sharpe -0.24  pire baisse  8.9 %
+panier à parts égales                  +1.4 %/an  volatilité  14.9 %  Sharpe +0.17  pire baisse 17.5 %
+acheter et garder BTC                 -31.9 %/an  volatilité  43.7 %  Sharpe -0.66  pire baisse 64.7 %
+Earn : +4,0 % par an (fixé d'avance)
+- plus de 4 % par an : NON
+- Sharpe supérieur au panier : NON
+- Sharpe supérieur au BTC : oui
+HYPOTHÈSE REJETÉE

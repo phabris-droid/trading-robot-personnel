@@ -1,0 +1,178 @@
+{
+ "binance_BTCUSDT.csv": {
+  "lignes": 44551,
+  "premiere_bougie": 1637247600,
+  "derniere_bougie": 1797631200,
+  "trou_max_jours": 0.08,
+  "doublons": 0,
+  "sha256": "2e386c97168c8972cda560c476f0f83cc833ce2ae701e8866ea9170eff986332"
+ },
+ "binance_ETHUSDT.csv": {
+  "lignes": 44551,
+  "premiere_bougie": 1637247600,
+  "derniere_bougie": 1797631200,
+  "trou_max_jours": 0.08,
+  "doublons": 0,
+  "sha256": "ea156fbffac12d995137cb6d22970168f33438e9fa327739cb82ce07cd492cee"
+ },
+ "binance_SOLUSDT.csv": {
+  "lignes": 44552,
+  "premiere_bougie": 1637247600,
+  "derniere_bougie": 1797634800,
+  "trou_max_jours": 0.08,
+  "doublons": 0,
+  "sha256": "6a58457b82f6387c6d67c7380ce6c9cd824193ddd2ffa14e6139139ce7266b3f"
+ },
+ "capital_EURUSD.csv": {
+  "lignes": 31683,
+  "premiere_bougie": 1637247600,
+  "derniere_bougie": 1797627600,
+  "trou_max_jours": 3.04,
+  "doublons": 0,
+  "sha256": "9228cb24282bee0899520a2b1b44b85101dcb2f29d5096b94c1cba43f067e51a"
+ },
+ "capital_GBPUSD.csv": {
+  "lignes": 31680,
+  "premiere_bougie": 1637247600,
+  "derniere_bougie": 1797627600,
+  "trou_max_jours": 3.04,
+  "doublons": 0,
+  "sha256": "83072492b8e783f41d736be8688c4ced162fa4e7943176824b722429d7d965a8"
+ },
+ "capital_GOLD.csv": {
+  "lignes": 30081,
+  "premiere_bougie": 1637247600,
+  "derniere_bougie": 1797627600,
+  "trou_max_jours": 3.08,
+  "doublons": 0,
+  "sha256": "ad3d72da585aa657cb10252f1fb8bd6d0084b540e59eadad46f1978d562bb615"
+ },
+ "plus/ADAUSDT.csv": {
+  "lignes": 75950,
+  "premiere_bougie": 1523937600,
+  "derniere_bougie": 1797670800,
+  "trou_max_jours": 0.46,
+  "doublons": 0,
+  "sha256": "6d3d4fa8acda2dffb0563c2169d562b7c3adea64629c27dd368fd4e7a75576ae"
+ },
+ "plus/ATOMUSDT.csv": {
+  "lignes": 66936,
+  "premiere_bougie": 1556510400,
+  "derniere_bougie": 1797670800,
+  "trou_max_jours": 0.46,
+  "doublons": 0,
+  "sha256": "0938b8be99c1c384e584cc8bff169b303dac6d5b5ef2afe440f94340fef186f9"
+ },
+ "plus/AVAXUSDT.csv": {
+  "lignes": 54680,
+  "premiere_bougie": 1600754400,
+  "derniere_bougie": 1797670800,
+  "trou_max_jours": 0.21,
+  "doublons": 0,
+  "sha256": "5e6c47c392824a4ebac1e2724ed355e0c78b235d66ee81685a56a601043a3e86"
+ },
+ "plus/BCHUSDT.csv": {
+  "lignes": 61840,
+  "premiere_bougie": 1574935200,
+  "derniere_bougie": 1797670800,
+  "trou_max_jours": 0.25,
+  "doublons": 0,
+  "sha256": "d6ccbb098e89d7696f0802bea55bfeda1fa4bad26e05526a0fb34f5372dc9d01"
+ },
+ "plus/BNBUSDT.csv": {
+  "lignes": 79805,
+  "premiere_bougie": 1509937200,
+  "derniere_bougie": 1797670800,
+  "trou_max_jours": 1.42,
+  "doublons": 0,
+  "sha256": "b01b5538706f20a856396e7564558c93c9c9656bc23ed61380b98fe88e6e9c52"
+ },
+ "plus/BTCUSDT.csv": {
+  "lignes": 81742,
+  "premiere_bougie": 1502942400,
+  "derniere_bougie": 1797670800,
+  "trou_max_jours": 1.42,
+  "doublons": 0,
+  "sha256": "a1beb580e79696fa62d36ca0e0e734239ee695105ee522927843186ae40a829e"
+ },
+ "plus/DOGEUSDT.csv": {
+  "lignes": 65330,
+  "premiere_bougie": 1562328000,
+  "derniere_bougie": 1797670800,
+  "trou_max_jours": 0.38,
+  "doublons": 0,
+  "sha256": "f6c28ed9879fe968f4a1b3559e24238460c3f204e4d92b49e806bb97bc3aa5cb"
+ },
+ "plus/DOTUSDT.csv": {
+  "lignes": 55503,
+  "premiere_bougie": 1597791600,
+  "derniere_bougie": 1797670800,
+  "trou_max_jours": 0.21,
+  "doublons": 0,
+  "sha256": "d085e5e78f29788235991e8e477791719cbd9e4e556dde421341370c481edc3d"
+ },
+ "plus/ETCUSDT.csv": {
+  "lignes": 74608,
+  "premiere_bougie": 1528768800,
+  "derniere_bougie": 1797670800,
+  "trou_max_jours": 0.46,
+  "doublons": 0,
+  "sha256": "efcc7361410fd285eeb3d5db34734669fbf1837b3d939e735f0d52c028b5166f"
+ },
+ "plus/ETHUSDT.csv": {
+  "lignes": 81742,
+  "premiere_bougie": 1502942400,
+  "derniere_bougie": 1797670800,
+  "trou_max_jours": 1.42,
+  "doublons": 0,
+  "sha256": "f6ed370cdb332adb0479f7ff2487dfa0f33cdc5e9e4550e2e4884e7fa9e00527"
+ },
+ "plus/LINKUSDT.csv": {
+  "lignes": 69396,
+  "premiere_bougie": 1547632800,
+  "derniere_bougie": 1797670800,
+  "trou_max_jours": 0.46,
+  "doublons": 0,
+  "sha256": "c99cda338f0d442f4b9d21fa61bb1d7d352a1dfc4f098eb7b7e9d6fae5ebfbec"
+ },
+ "plus/LTCUSDT.csv": {
+  "lignes": 78917,
+  "premiere_bougie": 1513134000,
+  "derniere_bougie": 1797670800,
+  "trou_max_jours": 1.42,
+  "doublons": 0,
+  "sha256": "fb304795197b60004aa5fcc6dd41b4c190a3939928d60b75e1129a3a395081bd"
+ },
+ "plus/SOLUSDT.csv": {
+  "lignes": 55688,
+  "premiere_bougie": 1597125600,
+  "derniere_bougie": 1797670800,
+  "trou_max_jours": 0.21,
+  "doublons": 0,
+  "sha256": "0d9908fb33ba78cc8b7c1bbbd3d97681800b63e3a0e7916b647517f59725ed3f"
+ },
+ "plus/TRXUSDT.csv": {
+  "lignes": 74623,
+  "premiere_bougie": 1528714800,
+  "derniere_bougie": 1797670800,
+  "trou_max_jours": 0.46,
+  "doublons": 0,
+  "sha256": "3dba79e41d28be836198623165316430b7dfb8e43321c6249c2fe12809f4cc55"
+ },
+ "plus/XLMUSDT.csv": {
+  "lignes": 74889,
+  "premiere_bougie": 1527757200,
+  "derniere_bougie": 1797670800,
+  "trou_max_jours": 0.46,
+  "doublons": 0,
+  "sha256": "a3b1af6145308dc80e9556ebef44fc3c805412f98ee928872cf6b2c1d1385d9e"
+ },
+ "plus/XRPUSDT.csv": {
+  "lignes": 75538,
+  "premiere_bougie": 1525420800,
+  "derniere_bougie": 1797670800,
+  "trou_max_jours": 0.46,
+  "doublons": 0,
+  "sha256": "48f34d827a19efe28fb16b4e87027e9ab0757e5805e8826876087b21afad7187"
+ }
+}

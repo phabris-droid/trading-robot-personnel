@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>tradebot — connexion</title>
+<style>
+  /* CDC §7 — aucune ressource externe : polices système uniquement */
+  :root { --bg:#0b0d12; --panel:#141821; --panel-2:#1a1f2b; --line:#262c3a; --text:#e8ebf1;
+          --muted:#8d97a8; --accent:#5b8cff; --up:#2fbf71; --down:#f0525a; }
+  @media (prefers-color-scheme: light) {
+    :root { --bg:#f4f6fa; --panel:#ffffff; --panel-2:#f0f3f8; --line:#e1e6ef; --text:#141821;
+            --muted:#5f6b7d; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 20px;
+         background:
+           radial-gradient(900px 500px at 15% 0%, rgba(91,140,255,.22), transparent 60%),
+           radial-gradient(800px 500px at 100% 100%, rgba(138,91,255,.20), transparent 60%),
+           var(--bg);
+         color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { width: min(400px, 100%); background: var(--panel); border: 1px solid var(--line);
+         border-radius: 20px; padding: 34px 28px 26px;
+         box-shadow: 0 30px 70px rgba(0,0,0,.30); }
+  .logo { width: 62px; height: 62px; margin: 0 auto 14px; border-radius: 18px; display: grid;
+          place-items: center; color: #fff; background: linear-gradient(135deg, var(--accent), #8a5bff);
+          box-shadow: 0 10px 30px rgba(91,140,255,.45); }
+  h1 { margin: 0 0 4px; text-align: center; font-size: 1.5rem; }
+  p.sous { margin: 0 0 22px; text-align: center; color: var(--muted); }
+  label { display: block; margin: 14px 0 6px; font-size: .85rem; font-weight: 600; }
+  .champ { position: relative; }
+  input { width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line);
+          background: var(--panel-2); color: var(--text); font: inherit; }
+  input:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  .voir { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: 0;
+          background: none; color: var(--muted); cursor: pointer; font: inherit; font-size: .8rem;
+          padding: 6px 8px; }
+  .champ input { padding-right: 76px; }
+  button.principal { width: 100%; margin-top: 22px; padding: 13px; border: 0; border-radius: 12px;
+          cursor: pointer; font: inherit; font-weight: 750; color: #fff;
+          background: linear-gradient(135deg, var(--accent), #8a5bff); }
+  button.principal:disabled { opacity: .55; cursor: wait; }
+  #message { min-height: 1.45em; margin: 14px 0 0; text-align: center; font-weight: 600;
+             color: var(--down); }
+  #message.ok { color: var(--up); }
+  a { display: block; margin-top: 10px; text-align: center; color: var(--accent);
+      text-decoration: none; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="logo" aria-hidden="true">
+    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+         stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/></svg>
+  </div>
+  <h1 id="titre">tradebot</h1>
+  <p class="sous" id="sous">Connectez-vous pour piloter votre robot</p>
+
+  <form id="formulaire" novalidate>
+    <label for="identifiant">Identifiant</label>
+    <input id="identifiant" autocomplete="username" autocapitalize="none" required>
+
+    <label for="actuel" id="lib-actuel">Mot de passe</label>
+    <div class="champ">
+      <input id="actuel" type="password" autocomplete="current-password" required>
+      <button type="button" class="voir" data-pour="actuel">Afficher</button>
+    </div>
+
+    <div id="nouveaux" hidden>
+      <label for="nouveau">Nouveau mot de passe (12 caractères au moins)</label>
+      <div class="champ">
+        <input id="nouveau" type="password" autocomplete="new-password">
+        <button type="button" class="voir" data-pour="nouveau">Afficher</button>
+      </div>
+      <label for="confirmation">Retapez le nouveau mot de passe</label>
+      <div class="champ">
+        <input id="confirmation" type="password" autocomplete="new-password">
+        <button type="button" class="voir" data-pour="confirmation">Afficher</button>
+      </div>
+    </div>
+
+    <button class="principal" id="valider">Se connecter</button>
+    <p id="message" role="alert"></p>
+  </form>
+  <a id="bascule" href="#mot-de-passe">Modifier le mot de passe</a>
+</main>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const changement = () => location.hash === "#mot-de-passe";
+
+function afficher() {
+  const c = changement();
+  $("nouveaux").hidden = !c;
+  $("titre").textContent = c ? "Nouveau mot de passe" : "tradebot";
+  $("sous").textContent = c ? "Saisissez l'ancien puis le nouveau"
+                            : "Connectez-vous pour piloter votre robot";
+  $("lib-actuel").textContent = c ? "Mot de passe actuel" : "Mot de passe";
+  $("valider").textContent = c ? "Enregistrer" : "Se connecter";
+  $("bascule").textContent = c ? "Retour à la connexion" : "Modifier le mot de passe";
+  $("bascule").href = c ? "#" : "#mot-de-passe";
+  message("");
+}
+
+function message(texte, ok) {
+  $("message").textContent = texte;
+  $("message").className = ok ? "ok" : "";
+}
+
+document.querySelectorAll(".voir").forEach(b => b.onclick = () => {
+  const champ = $(b.dataset.pour);
+  champ.type = champ.type === "password" ? "text" : "password";
+  b.textContent = champ.type === "password" ? "Afficher" : "Masquer";
+});
+
+$("formulaire").onsubmit = async ev => {
+  ev.preventDefault();
+  const c = changement();
+  const corps = {identifiant: $("identifiant").value.trim(), mot_de_passe: $("actuel").value};
+  if (!corps.identifiant || !corps.mot_de_passe) return message("Remplissez tous les champs.");
+  if (c) {
+    if ($("nouveau").value.length < 12) return message("12 caractères au moins.");
+    if ($("nouveau").value !== $("confirmation").value)
+      return message("Les deux nouveaux mots de passe sont différents.");
+    corps.nouveau = $("nouveau").value;
+  }
+  $("valider").disabled = true;
+  try {
+    const r = await fetch(c ? "/api/mot-de-passe" : "/api/connexion", {method: "POST",
+      credentials: "same-origin", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(corps)});
+    if (r.ok) {
+      if (c) message("Mot de passe modifié.", true);
+      setTimeout(() => location.replace("/"), c ? 1200 : 0);
+      return;
+    }
+    const d = await r.json().catch(() => ({}));
+    message(d.detail || "Échec : HTTP " + r.status);
+  } catch (err) {
+    message("Robot injoignable. Réessayez.");
+  }
+  $("valider").disabled = false;
+};
+
+window.onhashchange = afficher;
+afficher();
+</script>
+</body>
+</html>
