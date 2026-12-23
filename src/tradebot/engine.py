@@ -99,6 +99,9 @@ class Engine:
         self._next_candle: dict[str, int] = {}   # A8 : pas de relecture avant la bougie suivante
         self._pending_checked = False             # T3 : ordres « pending » d'avant l'arrêt
         self._equity_ts: dict[str, float] = {}   # T8 : heure de la dernière lecture confirmée
+        # 23 déc. : POURQUOI la dernière lecture n'a pas été retenue (affiché dans le refus T8) ;
+        # diagnostic seulement, aucune décision n'en dépend
+        self._equity_why: dict[str, str] = {}
         self._had_position: dict[str, bool] = {}   # à la lecture précédente
         self.validation_path = VALIDATION_PATH     # verdicts de la validation historique
         self.pipeline_path = performance.PIPELINE_PATH   # validation V3
@@ -305,6 +308,7 @@ class Engine:
                     # M4-b : un ordre incertain (achat peut-être exécuté) fausse le capital lu :
                     # il n'est ni retenu ni évalué par les disjoncteurs tant qu'il n'est pas
                     # résolu (entrées refusées entre-temps : capital non confirmé, M9)
+                    self._equity_why[name] = f"{len(uncertain)} ordre(s) incertain(s) non résolus"
                     self.alert("warning", f"{name} : capital non évalué tant que "
                                           f"{len(uncertain)} ordre(s) incertain(s) ne sont pas "
                                           "résolus", key=f"equity_uncertain:{name}")
@@ -322,11 +326,14 @@ class Engine:
                     # K1 : lecture aberrante non confirmée -> ni capital courant, ni journal
                     # (sinon l'analyste des risques verrait un faux plus haut ou une fausse chute)
                     self.unconfirmed_equity[name] = value
+                    self._equity_why[name] = f"lecture {value:.4f} non confirmée (nulle ou variation > 10 %)"
                     continue
                 self.equity[name] = value
                 self._equity_ts[name] = self._clock()      # T8 : dernière lecture confirmée
+                self._equity_why.pop(name, None)
                 self._save_equity(name, value)
             except Exception as exc:  # noqa: BLE001
+                self._equity_why[name] = f"lecture en échec ({type(exc).__name__})"
                 self.alert("error", f"{name} : capital illisible ({exc})", key=f"equity:{name}")
 
     def _movement_ok(self, name: str) -> bool:
@@ -1041,7 +1048,11 @@ class Engine:
         # disjoncteurs ne sont plus mesurés -> aucune entrée
         seen = self._equity_ts.get(platform)
         if seen is None or self._clock() - seen > 2 * self.settings.cycle_seconds + 5:
-            return "capital non confirmé récemment : disjoncteurs non mesurés"
+            age = "jamais lu depuis le démarrage" if seen is None \
+                else f"dernière lecture confirmée il y a {self._clock() - seen:.0f} s"
+            why = self._equity_why.get(platform, "aucune lecture refusée enregistrée")
+            return (f"capital non confirmé récemment : disjoncteurs non mesurés "
+                    f"({age} ; limite {2 * self.settings.cycle_seconds + 5} s ; {why})")
         rows = self._open_rows()
         if any(r["market"] == symbol for r in rows):
             return "position déjà ouverte sur ce marché"

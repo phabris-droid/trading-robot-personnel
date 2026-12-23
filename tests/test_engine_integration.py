@@ -868,6 +868,20 @@ def test_audit8_no_entry_when_equity_is_not_confirmed_recently(tmp_path):
     assert "capital" in eng._engine_checks("BTCUSDT", "binance")
 
 
+def test_t8_refusal_says_why_the_capital_is_not_confirmed(tmp_path):
+    """23 déc. : le refus indiquait seulement « non confirmé » ; il donne maintenant l'âge de la
+    dernière lecture et la cause (lecture en attente, en échec, ordre incertain)."""
+    now = {"t": 1e9}
+    eng = Engine(SETTINGS, Journal(tmp_path / "tradebot_demo.db", "demo"), connectors={},
+                 alert=lambda *_: None, clock=lambda: now["t"])
+    assert "jamais lu depuis le démarrage" in eng._engine_checks("BTCUSDT", "binance")
+    eng._equity_ts["binance"] = now["t"]
+    eng._equity_why["binance"] = "lecture 0.0000 non confirmée (nulle ou variation > 10 %)"
+    now["t"] += 300
+    refus = eng._engine_checks("BTCUSDT", "binance")
+    assert "il y a 300 s" in refus and "non confirmée" in refus and "limite 125 s" in refus
+
+
 def test_r08_signal_age_uses_platform_time(tmp_path):
     """Testeur adverse R08 : VPS en retard de 30 min : l'âge du signal est mesuré à l'heure de
     la plateforme (signal de 40 min refusé)."""
