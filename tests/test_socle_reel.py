@@ -363,6 +363,23 @@ def test_invalid_real_start_date_in_config_is_refused():
             {**SETTINGS.engine.model_dump(), "reel_depuis": "2026-13-45"})
 
 
+def test_why_not_trading_reports_manual_mode_locks_and_ready_state(tmp_path):
+    """26 déc. : le tableau de bord doit dire pourquoi le robot ne trade pas, et seulement s'il y a une cause."""
+    moteur, _b, _j, _a = _sans_socle(tmp_path, reel_depuis="2026-12-22")
+    moteur.equity["binance"] = 48.42
+    p = moteur.pourquoi()
+    assert p["peut_trader"] is True and "attend un signal" in p["items"][0]["titre"]
+    moteur.control["autonomous"] = False
+    moteur.settings = moteur.settings.model_copy(update={
+        "engine": moteur.settings.engine.model_copy(update={"owner_validation": True})})
+    assert any(i["titre"] == "Mode autonome éteint" for i in moteur.pourquoi()["items"])
+    moteur.stop_all_entries("test")
+    p = moteur.pourquoi()
+    assert p["peut_trader"] is False
+    assert any("tout arrêté" in i["detail"] or "Verrou" in i["titre"] or "Robot" in i["titre"]
+               for i in p["items"])
+
+
 def test_demo_mode_is_unchanged(tmp_path):
     broker = FakeBroker(DATA)
     journal = Journal(tmp_path / "tradebot_demo.db", "demo")

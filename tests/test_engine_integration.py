@@ -882,6 +882,17 @@ def test_t8_refusal_says_why_the_capital_is_not_confirmed(tmp_path):
     assert "il y a 300 s" in refus and "non confirmée" in refus and "limite 125 s" in refus
 
 
+def test_equity_alerts_are_reported_again_after_a_confirmed_reading(tmp_path):
+    """23 déc. : une alerte identique n'était signalée qu'une fois pour toujours : les pannes
+    suivantes de la lecture du capital restaient invisibles dans les journaux."""
+    broker = FakeBroker(DATA)
+    eng, _journal, _alerts = _engine(tmp_path, broker)
+    eng._last_alerts["equity:binance"] = "binance : capital illisible (ancien)"
+    eng._last_alerts["confirm:binance"] = "ancien"
+    eng.cycle()
+    assert "equity:binance" not in eng._last_alerts and "confirm:binance" not in eng._last_alerts
+
+
 def test_r08_signal_age_uses_platform_time(tmp_path):
     """Testeur adverse R08 : VPS en retard de 30 min : l'âge du signal est mesuré à l'heure de
     la plateforme (signal de 40 min refusé)."""

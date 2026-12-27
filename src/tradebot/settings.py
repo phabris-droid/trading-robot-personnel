@@ -419,6 +419,13 @@ class EngineCfg(Strict):
     socle_requis: bool = True
     perte_totale_max_usd: float = Field(default=10.0, gt=0, le=100)
     reel_depuis: str = Field(default="2026-12-22", pattern=r"^\d{4}-\d{2}-\d{2}$")
+    # 27 déc. (propriétaire) : alerte Telegram si aucune position n'a été ouverte ni fermée depuis
+    # N jours ; simple information, elle ne change aucune décision du robot
+    alerte_sans_trade_jours: int = Field(default=2, ge=1, le=30)
+    # 27 déc. (DÉCISION DU PROPRIÉTAIRE) : en réel, le robot remet lui-même sur le Spot l'argent
+    # d'Earn FLEXIBLE (USDT/USDC, même compte, jamais de retrait) jusqu'à ce plafond sur le Spot
+    rapatrier_earn: bool = False
+    rapatrier_earn_plafond_usd: float = Field(default=100.0, gt=0, le=500)
 
     @field_validator("reel_depuis")
     @classmethod

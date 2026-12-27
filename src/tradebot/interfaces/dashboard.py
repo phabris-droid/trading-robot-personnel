@@ -369,6 +369,21 @@ def _live_curve(points: list[dict], equity: dict, now: float) -> list[dict]:
     return points + [{"ts": now, "value": round(sum(equity.values()), 2)}]
 
 
+# Mesure du 22/12/2026 (docs/RAPPORT_PROJET_2026-12-22.md §10) : les six règles en service rejouées sur
+# 62 mois de bougies d'1 h, frais compris. Texte FIXE et daté : à refaire si une règle change.
+BILAN_REGLES = {
+    "date": "22/12/2026",
+    "lignes": [
+        "Les 6 règles du robot ont toutes perdu sur 5 ans d'historique (facteur de profit de 0,71 à 0,98 ; "
+        "il faut plus de 1 pour gagner), soit environ −20 $ par an sur 600 $.",
+        "Plus le robot trade, plus il paie de frais : chaque trade coûte, et la règle de BTC en prend 12 par mois.",
+        "Les agents spécialistes (revue trading et cybersécurité) rendent le robot plus sûr à modifier : "
+        "ils ne changent ni ses règles ni son gain.",
+        "Seul un résultat réel confirmé (400 trades, critères de docs/CRITERES_ESSAI_A_BLANC.md) prouvera un gain.",
+    ],
+}
+
+
 @app.get("/api/state")
 def state(_user: str = Depends(require_auth)) -> dict:
     from tradebot.interfaces.reports import pnl_summary
@@ -400,6 +415,8 @@ def state(_user: str = Depends(require_auth)) -> dict:
         # D2 : causes de pause avec origine, suggestions à valider, analyses, marchés ouvrables
         "causes": e.pause_causes(),
         "verrous": e.verrous(),      # 22 déc. : verrous du réel (socle, limite de perte, admissibilité)
+        "pourquoi": e.pourquoi(),    # 26 déc. : pourquoi le robot ne trade pas
+        "bilan_regles": BILAN_REGLES,
         "suggestions": e.suggestions(),
         "propositions": e.proposals(),
         "autonome": e.autonomous(),

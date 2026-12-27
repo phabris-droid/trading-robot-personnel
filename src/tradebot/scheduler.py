@@ -3,6 +3,7 @@
 - audit hebdomadaire (reports.audit_day/audit_utc, dimanche 18:00) dans data/audits/ ;
 - chien de garde (chaque minute) : alerte si aucun cycle du moteur depuis 5 min ;
 - annonces majeures 1 h avant (toutes les 5 min, une seule alerte par annonce) ;
+- alerte « aucun trade depuis N jours » (engine.alerte_sans_trade_jours, vérifiée chaque heure) ;
 - ping Healthchecks.io facultatif (HEALTHCHECKS_URL), seulement si le moteur est vivant.
 Chaque tâche est une fonction testable ; une tâche qui échoue n'arrête pas les autres.
 """
@@ -39,6 +40,7 @@ class Jobs:
         self._http = http or httpx.Client(timeout=10)
         self._announced: set[tuple] = set()      # annonces et événements déjà signalés
         self._silent_alerted = False
+        self._no_trade_alert_ts: float | None = None
         self._forwarded: set[tuple] = set()      # informations déjà envoyées
         self._digest_started = False
 
@@ -146,6 +148,29 @@ class Jobs:
             self.notify("✅ Robot de nouveau actif")
         self._silent_alerted = silent
 
+    def no_trade_alert(self) -> None:
+        """27 déc. (propriétaire) : alerte si aucune position n'a été ouverte ni fermée depuis
+        `alerte_sans_trade_jours`, avec les raisons du moment. Information seule : elle ne
+        change aucune décision. Répétée au plus une fois par jour tant que rien ne bouge."""
+        def run():
+            days = self.engine.settings.engine.alerte_sans_trade_jours
+            journal, now = self.engine.journal, self.engine.now()
+            last = journal.last_trade_activity_ts()
+            ref = last if last is not None else journal.first_activity_ts()
+            if ref is None or now - ref < days * 86400:
+                return
+            if self._no_trade_alert_ts is not None and now - self._no_trade_alert_ts < 86400:
+                return
+            self._no_trade_alert_ts = now
+            since = int((now - ref) // 86400)
+            raisons = [f"• {i['titre']}" for i in self.engine.pourquoi().get("items", [])
+                       if i.get("niveau") in ("bloquant", "attention")][:4]
+            self.notify(f"⏳ Aucun trade depuis {since} jour(s) (seuil : {days}). "
+                        + ("Raisons : \n" + "\n".join(raisons) if raisons
+                           else "Rien ne bloque : le robot attend un signal. ")
+                        + "\nDétail : tableau de bord, bloc « Pourquoi le robot ne trade pas ».")
+        self._safe("alerte sans trade", run)
+
     def announcements(self) -> None:
         if self.news is None:
             return
@@ -216,4 +241,5 @@ def build_scheduler(jobs: Jobs, settings):
     sched.add_job(lambda: jobs._safe("informations", jobs.news_digest), "interval",
                   minutes=settings.analysts.news_watch.telegram_every_minutes, id="informations")
     sched.add_job(jobs.healthcheck, "interval", minutes=5, id="healthchecks")
+    sched.add_job(jobs.no_trade_alert, "interval", hours=1, id="sans_trade")
     return sched

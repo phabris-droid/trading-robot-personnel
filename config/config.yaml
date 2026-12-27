@@ -224,6 +224,11 @@ engine:
   socle_requis: false              # 22 déc. (propriétaire) : le réel n'exige plus le socle rempli
   perte_totale_max_usd: 10         # verrou qui reste : perte cumulée des trades fermés, puis plus d'entrée
   reel_depuis: "2026-12-22"         # début du comptage de la perte
+  alerte_sans_trade_jours: 2       # 27 déc. : alerte Telegram si aucun trade depuis 2 jours (information seule)
+  # 27 déc. (DÉCISION DU PROPRIÉTAIRE) : le robot remet sur le Spot l'argent d'Earn flexible (USDT/USDC),
+  # de son compte seulement, sans retrait possible, jusqu'à ce plafond sur le Spot. false = jamais.
+  rapatrier_earn: true
+  rapatrier_earn_plafond_usd: 100
 
 costs:                             # frais et spread : taille de position, backtest, P&L estimé
   # stop_slippage_pct (A5) : glissement prudent d'un stop, backtest seulement (à confirmer J1)

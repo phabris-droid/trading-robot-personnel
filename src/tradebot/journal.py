@@ -523,6 +523,12 @@ class Journal:
         rows = self._read("SELECT MIN(ts) AS t FROM equity")
         return rows[0]["t"] if rows and rows[0]["t"] is not None else None
 
+    def last_trade_activity_ts(self) -> float | None:
+        """Dernière position ouverte ou fermée (alerte « aucun trade depuis N jours »)."""
+        rows = self._read("SELECT MAX(t) AS t FROM (SELECT MAX(opened_ts) AS t FROM positions "
+                          "UNION ALL SELECT MAX(ts) AS t FROM trades)")
+        return rows[0]["t"] if rows and rows[0]["t"] is not None else None
+
     def blocked_signals(self, since_ts: float) -> list[dict]:
         """Entrées bloquées par un conseiller, avec leur signal (superviseur, CDC §5)."""
         return self._read("SELECT d.advisor, d.reason AS block_reason, s.* FROM decisions d "
@@ -535,6 +541,20 @@ class Journal:
         return self._read("SELECT advisor, blocked, reason, candle_ts FROM decisions "
                           "WHERE market=? ORDER BY created_ts DESC, rowid DESC LIMIT ?",
                           (market, int(limit)))
+
+    def refusals_since(self, ts: float) -> list[dict]:
+        """Refus du robot depuis `ts` (tableau de bord : « pourquoi le robot ne trade pas »)."""
+        return self._read("SELECT market, advisor, reason, created_ts FROM decisions "
+                          "WHERE blocked=1 AND created_ts >= ? ORDER BY created_ts DESC", (int(ts),))
+
+    def signals_since(self, ts: float) -> int:
+        return int(self._read("SELECT count(*) AS n FROM signals WHERE created_ts >= ?",
+                              (int(ts),))[0]["n"])
+
+    def trades_totals(self) -> tuple[int, float]:
+        """Nombre de trades fermés et gain net total depuis le début de ce journal."""
+        row = self._read("SELECT count(*) AS n, COALESCE(SUM(pnl), 0) AS pnl FROM trades")[0]
+        return int(row["n"]), float(row["pnl"])
 
     def decisions_for(self, market: str, candle_ts: int) -> list[dict]:
         """Avis des conseillers sur une bougie (analyse des pertes)."""

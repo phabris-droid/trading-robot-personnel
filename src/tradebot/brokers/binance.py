@@ -125,6 +125,14 @@ BAN_MAX_S = 3 * 24 * 3600.0
 RATE_COOLDOWN_S = 60.0
 NON_VITAL_PATHS = frozenset({EP_KLINES})   # règles et solde : vitaux (vente de sortie)
 
+# 27 déc. 2026 (DÉCISION DU PROPRIÉTAIRE) : rapatriement Earn flexible -> Spot, de SON compte,
+# jamais ailleurs. Seuls ces deux chemins déplacent ou lisent de l'argent Earn ; aucun retrait,
+# aucun transfert vers un autre compte n'existe dans ce connecteur.
+EP_EARN_POSITION = "/sapi/v1/simple-earn/flexible/position"
+EP_EARN_REDEEM = "/sapi/v1/simple-earn/flexible/redeem"
+EARN_DESTINATION = "SPOT"          # constante : jamais un paramètre
+EARN_DECIMALS = Decimal("0.00000001")
+
 
 def _dec(value) -> Decimal | None:
     """Nombre décimal lu dans une réponse ; None si absent, nul ou illisible."""
@@ -371,6 +379,48 @@ class BinanceSpot(Broker):
                              {"quoteAsset": "USDT"}, signed=True)
         return {str(w["walletName"]): float(w["balance"]) for w in rows
                 if float(w["balance"]) >= 0.01}
+
+    # --- rapatriement Earn flexible -> Spot (27 déc., décision du propriétaire) -----------------
+
+    def spot_quote_total(self) -> float:
+        """USDT/USDC (libres + bloqués) sur le Spot : ce que le robot peut réellement trader."""
+        bal = self.balances()
+        return sum(free + locked for asset in self.quote_assets()
+                   for free, locked in [bal.get(asset, (0.0, 0.0))])
+
+    def earn_flexible(self) -> list[dict]:
+        """Lecture seule : positions Earn FLEXIBLES en devises de cotation (USDT/USDC), rachetables.
+        Format : [{"productId", "asset", "amount"}], plus gros montant d'abord."""
+        out: list[dict] = []
+        for asset in sorted(self.quote_assets()):
+            data = self._request("GET", self.trading_url, EP_EARN_POSITION,
+                                 {"asset": asset, "size": 100}, signed=True)
+            for row in (data or {}).get("rows", []) if isinstance(data, dict) else []:
+                amount = _dec(row.get("totalAmount"))
+                if (row.get("asset") != asset or not row.get("productId") or amount is None
+                        or amount <= 0 or row.get("canRedeem") is False):
+                    continue
+                out.append({"productId": str(row["productId"]), "asset": asset,
+                            "amount": float(amount)})
+        return sorted(out, key=lambda r: r["amount"], reverse=True)
+
+    def redeem_flexible_to_spot(self, product_id: str, asset: str, amount: float,
+                                max_usd: float) -> None:
+        """Remet `amount` d'un produit Earn flexible sur le SPOT du même compte. Garde-fous ici,
+        au plus près de l'argent : devise de cotation seulement (jamais un autre actif), montant
+        > 0 et <= max_usd, destination SPOT figée, rachat partiel (jamais redeemAll). Aucun
+        renvoi : une réponse incertaine est vérifiée par la lecture du solde, pas par un 2e ordre."""
+        if asset not in self.quote_assets():
+            raise BrokerError(f"rachat Earn refusé : {asset} n'est pas une devise de cotation")
+        value = Decimal(str(amount)).quantize(EARN_DECIMALS, rounding=ROUND_FLOOR)
+        if not (value > 0 and value <= Decimal(str(max_usd))):
+            raise BrokerError(f"rachat Earn refusé : montant {value} hors de 0 à {max_usd}")
+        if not str(product_id).isalnum():
+            raise BrokerError("rachat Earn refusé : identifiant de produit invalide")
+        self._request("POST", self.trading_url, EP_EARN_REDEEM,
+                      {"productId": product_id, "amount": _fmt(value),
+                       "redeemAll": "false", "destAccount": EARN_DESTINATION},
+                      signed=True, kind="order")
 
     def snapshot_baseline(self) -> dict[str, float]:
         """Relevé des avoirs actuels (personnels). Utiliser ensure_baseline() : le relevé ne

@@ -78,6 +78,27 @@ perdent sur 5 ans (PF 0,71 à 0,98, environ −20 $ par an sur 600 $). Appliqué
   `owner_validation` (le bouton autonome du tableau de bord reste le commutateur).
 Aucune stratégie modifiée. Pour re-verrouiller : `socle_requis: true` et `require_admissible: true`.
 
+## DÉCISION DU PROPRIÉTAIRE (27 déc.) : le robot remet l'argent d'Earn sur le Spot
+Constat du 26/12 : 48,44 $ en Earn et 0 $ sur le Spot ; le robot lisait 0 $ de capital et refusait chaque
+signal. Demande : « mon robot doit pouvoir trader seul, quelque soit l'argent que j'ai sur mon spot »,
+puis « construit ça ». Jusque-là, le connecteur ne savait que lire et trader (aucun déplacement d'argent).
+Ajouté, et seulement ceci :
+- `BinanceSpot.earn_flexible()` (lecture) et `redeem_flexible_to_spot()` (rachat Earn flexible -> SPOT).
+  Garde-fous dans le connecteur : devise de cotation seulement (USDT/USDC), montant > 0 et <= plafond,
+  destination `SPOT` figée dans le code, rachat partiel (jamais `redeemAll`), identifiant de produit
+  alphanumérique, ordre jamais renvoyé (règle 2). Aucun retrait ni transfert hors du compte
+  (test `test_the_connector_has_no_withdrawal_or_outside_transfer_code`).
+- Moteur (`_repatriate_earn`, étape après la lecture du capital) : réel seulement, robot actif et
+  autonome, rien d'arrêté, aucune position ouverte sur Binance, au plus un rachat par 30 min
+  (mémorisé dans le journal : un redémarrage ne le répète pas), montant = min(Earn, plafond - Spot),
+  jamais moins de 5 $ (minimum d'ordre Binance). Un échec envoie une alerte en clair et n'arrête rien.
+- Réglages : `engine.rapatrier_earn: true`, `engine.rapatrier_earn_plafond_usd: 100`
+  (`false` ou un plafond plus bas pour réduire ou couper).
+- À VÉRIFIER AU PREMIER ESSAI RÉEL : la clé API doit avoir la permission « Enable Spot & Margin Trading »
+  (le rachat est un endpoint TRADE) ; noms de paramètres et réponse du rachat lus dans la documentation
+  Binance (pas confirmés en réel). Sans la permission, le robot alerte et ne fait rien d'autre.
+Ne change ni stratégie, ni signal, ni stop, ni limite de perte. Ne garantit aucun gain.
+
 ## Sécurité du réel (22 déc.), branche `securite-reel-2026-12`
 - Aucune nouvelle entrée en réel sans fichier socle rempli et autorisation écrite du propriétaire ;
   fichier absent, illisible ou moins strict que les critères gelés = bloqué. Le robot ne peut pas l'écrire.

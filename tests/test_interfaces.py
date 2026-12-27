@@ -238,6 +238,51 @@ def test_watchdog_alerts_once_when_engine_is_silent_then_recovers(engine, clock)
     assert "de nouveau actif" in sent[-1]
 
 
+def test_no_trade_alert_after_n_days_with_reasons_then_once_a_day(engine, journal, clock):
+    sent = []
+    jobs = Jobs(engine, sent.append)
+    journal.save_equity("binance", 48.0)                 # début d'activité du journal
+    days = S.engine.alerte_sans_trade_jours
+    clock["now"] += (days * 86400) - 3600                # juste avant le seuil
+    jobs.no_trade_alert()
+    assert sent == []
+    clock["now"] += 2 * 3600                             # seuil dépassé
+    jobs.no_trade_alert()
+    jobs.no_trade_alert()                                # même jour : pas de répétition
+    assert len(sent) == 1 and "Aucun trade depuis" in sent[0]
+    clock["now"] += 86400 + 60                           # le lendemain : rappel
+    jobs.no_trade_alert()
+    assert len(sent) == 2
+
+
+def test_no_trade_alert_silent_when_a_trade_happened_recently(engine, journal, clock):
+    sent = []
+    jobs = Jobs(engine, sent.append)
+    journal.save_equity("binance", 48.0)
+    clock["now"] += 5 * 86400
+    journal.open_position("p1", "binance", "BTCUSDT", "buy", 0.001, 100.0, 95.0, 110.0, "c1")
+    clock["now"] += 3600
+    jobs.no_trade_alert()
+    assert sent == []
+
+
+def test_no_trade_alert_silent_on_an_empty_journal(engine):
+    sent = []
+    Jobs(engine, sent.append).no_trade_alert()
+    assert sent == []
+
+
+def test_no_trade_threshold_is_bounded_in_the_config():
+    import pytest as _pytest
+    from pydantic import ValidationError
+
+    from tradebot.settings import EngineCfg
+    base = S.engine.model_dump()
+    for bad in (0, 31):
+        with _pytest.raises(ValidationError):
+            EngineCfg(**{**base, "alerte_sans_trade_jours": bad})
+
+
 def test_major_announcement_notified_once_one_hour_before(engine):
     sent = []
     cache = NewsCache(S.analysts.news_watch, clock=lambda: T0)
@@ -272,7 +317,7 @@ def test_scheduler_uses_config_times_in_utc(engine):
     sched = build_scheduler(Jobs(engine, lambda _m: None), S)
     jobs = {j.id: str(j.trigger) for j in sched.get_jobs()}
     assert set(jobs) == {"rapport_matin", "audit_hebdomadaire", "chien_de_garde", "annonces",
-                         "informations", "healthchecks"}
+                         "informations", "healthchecks", "sans_trade"}
     assert "hour='7'" in jobs["rapport_matin"] and "day_of_week='sun'" in jobs["audit_hebdomadaire"]
     assert "hour='18'" in jobs["audit_hebdomadaire"]
 
@@ -316,6 +361,41 @@ def test_binance_wallets_are_shown_but_never_counted_as_capital(client, engine):
     s = client.get("/api/state", auth=GOOD).json()
     assert s["portefeuilles"]["binance"]["Earn"] == 17.95 and s["capital_total"] == 1100.0
     assert "Portefeuille " in client.get("/", auth=GOOD).text
+
+
+def test_dashboard_explains_why_the_robot_does_not_trade_money_not_on_spot(client, engine):
+    """26 déc. : 48,44 $ chez Binance mais 0 $ en USDT sur le Spot -> le robot refusait tout sans
+    que le tableau de bord ne le dise."""
+    engine.brokers["binance"] = object()
+    engine.equity.pop("binance", None)
+    engine.wallets["binance"] = {"Spot": 0.0, "Earn": 48.44}
+    s = client.get("/api/state", auth=GOOD).json()
+    p = s["pourquoi"]
+    assert p["peut_trader"] is False
+    argent = [i for i in p["items"] if "pas disponible" in i["titre"]]
+    assert argent and argent[0]["niveau"] == "bloquant"
+    assert "48.44" in argent[0]["detail"] and "0.00 $ en USDT sur le Spot" in argent[0]["detail"]
+    assert "Spot" in argent[0]["action"]
+    page = client.get("/", auth=GOOD).text
+    assert "Pourquoi le robot ne trade pas" in page and "Le robot gagne-t-il de l'argent" in page
+
+
+def test_dashboard_shows_the_measured_profitability_without_promising_a_gain(client, engine):
+    s = client.get("/api/state", auth=GOOD).json()
+    texte = " ".join(s["bilan_regles"]["lignes"])
+    assert s["bilan_regles"]["date"] == "22/12/2026"
+    assert "perdu" in texte and "0,71" in texte and "ne changent ni ses règles ni son gain" in texte
+    assert s["pourquoi"]["trades_fermes"] == 0 and s["pourquoi"]["gain_net"] == 0.0
+
+
+def test_dashboard_groups_the_recent_refusals_and_counts_signals(client, engine, journal, clock):
+    journal.save_decision("BTCUSDT", 1, "moteur", True, "capital non confirmé récemment (il y a 1 s)")
+    journal.save_decision("BTCUSDT", 2, "moteur", True, "capital non confirmé récemment (il y a 9 s)")
+    journal.save_decision("ETHUSDT", 3, "pause", True, "plancher : baisse de 100 %")
+    p = client.get("/api/state", auth=GOOD).json()["pourquoi"]
+    groupes = {i["detail"]: i["titre"] for i in p["items"] if i["titre"].startswith("Refusé")}
+    assert groupes["capital non confirmé récemment"] == "Refusé 2 fois en 24 h"
+    assert groupes["plancher : baisse de 100 %"] == "Refusé 1 fois en 24 h"
 
 
 def test_ticker_lists_markets_with_biggest_rise_first(client, engine):

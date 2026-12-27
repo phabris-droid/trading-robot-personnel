@@ -61,6 +61,8 @@ FIGURE_LABELS = {"gain_risque": "gain/risque", "centile_volatilite": "volatilit�
 CANDLES = CANDLES_FETCHED            # ADV3 : même valeur que la validation de config.yaml
 CANDLE_S = 3600                    # bougies 1 h (CDC §3)
 ACCOUNT_CURRENCY = "USD"           # A10 : devise des calculs de capital et de risque
+EARN_MIN_USD = 5.0                 # rapatriement Earn : minimum d'un ordre Binance (NOTIONAL 5 $)
+EARN_REDEEM_PAUSE_S = 1800         # un seul rachat Earn par 30 min, même après un redémarrage
 
 Alert = Callable[[str, str], None]
 
@@ -193,6 +195,7 @@ class Engine:
         # l'arrêt d'urgence ni le battement de cœur
         self._step("connexion", lambda: self._connect(now))
         self._step("capital", self._read_equity)
+        self._step("rapatriement Earn", self._repatriate_earn)
         self._step("verrous du réel", self._announce_locks)
         self._step("ordres incertains", lambda: self._resolve_uncertain(now))
         self._step("positions", self._manage_positions)
@@ -331,10 +334,64 @@ class Engine:
                 self.equity[name] = value
                 self._equity_ts[name] = self._clock()      # T8 : dernière lecture confirmée
                 self._equity_why.pop(name, None)
+                # 23 déc. : une alerte identique n'est signalée qu'une fois ; après une lecture
+                # retenue, la prochaine panne ou variation doit de nouveau être visible
+                self._last_alerts.pop(f"equity:{name}", None)
+                self._last_alerts.pop(f"confirm:{name}", None)
                 self._save_equity(name, value)
             except Exception as exc:  # noqa: BLE001
                 self._equity_why[name] = f"lecture en échec ({type(exc).__name__})"
                 self.alert("error", f"{name} : capital illisible ({exc})", key=f"equity:{name}")
+
+    def _repatriate_earn(self) -> None:
+        """27 déc. (DÉCISION DU PROPRIÉTAIRE) : si de l'argent dort en Earn FLEXIBLE (USDT/USDC),
+        le robot en remet sur le Spot de son compte, jusqu'au plafond configuré, pour pouvoir
+        trader. Jamais de retrait, jamais un autre actif. Prudence : réel seulement, robot actif
+        et autonome, rien d'arrêté, AUCUNE position ouverte sur Binance (sinon la variation du
+        capital serait confondue avec un gain), un seul rachat par 30 min (lu dans le journal :
+        un redémarrage ne le répète pas) ; un statut incertain n'est jamais renvoyé."""
+        cfg = self.settings.engine
+        broker = self.brokers.get("binance")
+        if (self.settings.mode != "live" or not cfg.rapatrier_earn or broker is None
+                or not hasattr(broker, "earn_flexible")):
+            return
+        if self.control.get("halt") or self.status() != "actif" or not self.autonomous():
+            return
+        if any(r["platform"] == "binance" for r in self._open_rows()):
+            return
+        now = self._clock()
+        try:
+            last = float(self._j("get_state", "earn:dernier_rachat") or 0)
+        except ValueError:
+            last = now                       # état illisible : on ne rachète pas
+        if now - last < EARN_REDEEM_PAUSE_S:
+            return
+        plafond = cfg.rapatrier_earn_plafond_usd
+        try:
+            besoin = plafond - broker.spot_quote_total()
+            if besoin < EARN_MIN_USD:
+                return                       # le Spot suffit déjà
+            rows = [r for r in broker.earn_flexible() if r["amount"] >= EARN_MIN_USD]
+            if not rows:
+                return
+            row = rows[0]
+            montant = min(row["amount"], besoin, plafond)
+            if montant < EARN_MIN_USD:
+                return
+            # noté AVANT l'appel : même si la réponse est perdue, rien n'est renvoyé avant 30 min
+            self._j("set_state", "earn:dernier_rachat", str(now))
+            broker.redeem_flexible_to_spot(row["productId"], row["asset"], montant, plafond)
+        except Exception as exc:  # noqa: BLE001 - une erreur ici n'arrête jamais le robot
+            self._j("set_state", "earn:dernier_rachat", str(now))
+            self.alert("warning", f"binance : rapatriement Earn → Spot impossible ({exc}). "
+                                  "Vérifiez que la clé API a la permission « Spot & Margin Trading » "
+                                  "ou remettez l'argent sur le Spot à la main.",
+                       key="earn:echec")
+            return
+        self._last_alerts.pop("earn:echec", None)
+        self.alert("info", f"binance : {montant:.2f} {row['asset']} remis d'Earn flexible sur le "
+                           f"Spot pour pouvoir trader (plafond {plafond:g} $). Capital relu au "
+                           "prochain cycle.", key=f"earn:ok:{int(now)}")
 
     def _movement_ok(self, name: str) -> bool:
         """Un écart de capital ne peut être un mouvement du propriétaire (dépôt, retrait, Earn)
@@ -616,6 +673,77 @@ class Engine:
         cfg = self.settings.engine
         return f"{cfg.perte_totale_max_usd:g} $ depuis le {cfg.reel_depuis}" if not cfg.socle_requis \
             else "du socle"
+
+    def pourquoi(self) -> dict:
+        """Tableau de bord : POURQUOI le robot ne prend pas de position (lecture seule, aucune
+        décision n'en dépend). `bloquant` = rien ne s'ouvrira tant que ce n'est pas réglé."""
+        items: list[dict] = []
+
+        def add(niveau: str, titre: str, detail: str, action: str = "") -> None:
+            items.append({"niveau": niveau, "titre": titre, "detail": detail, "action": action})
+
+        labels = {"binance": "Binance", "capital": "Capital.com"}
+        for name in self.brokers:
+            marches = [m.symbol for m in self.settings.markets if m.enabled and m.platform == name]
+            if not marches or self.equity.get(name):
+                continue
+            nom = labels.get(name, name)
+            wallets = dict(self.wallets.get(name) or {})
+            total = sum(wallets.values())
+            spot = float(wallets.get("Spot", 0.0))
+            if total > 0.01:
+                ailleurs = ", ".join(f"{k} {v:.2f} $" for k, v in wallets.items() if k != "Spot")
+                add("bloquant", f"{nom} : l'argent n'est pas disponible pour trader",
+                    f"{total:.2f} $ au total, mais {spot:.2f} $ en USDT sur le Spot"
+                    + (f" (ailleurs : {ailleurs})" if ailleurs else "")
+                    + f". Le robot ne trade qu'avec le Spot : {', '.join(marches)} sont refusés.",
+                    ((f"Le robot remettra lui-même l'argent d'Earn flexible sur le Spot "
+                      f"(plafond {self.settings.engine.rapatrier_earn_plafond_usd:g} $), quand il est "
+                      "actif, autonome et sans position ouverte. S'il n'y arrive pas : transférez à la "
+                      "main (Binance → Portefeuille → Transférer). ")
+                     if self.settings.engine.rapatrier_earn and self.settings.mode == "live" else
+                     "Transférez l'argent en USDT sur le Spot (Binance → Portefeuille → Transférer). ")
+                    + "Désactivez aussi la souscription automatique Earn." if name == "binance" else
+                    "Alimentez le compte ou transférez les fonds vers le compte de trading.")
+            else:
+                add("bloquant", f"{nom} : aucun capital lu",
+                    f"0 $ disponible : {', '.join(marches)} ne peuvent pas être tradés.",
+                    "Alimentez le compte, ou vérifiez la clé API.")
+        for v in self.verrous():
+            add("bloquant", f"Verrou : {v['verrou']}", v["raison"])
+        status = self.status()
+        if status != "actif":
+            add("bloquant", f"Robot : {status}", "Aucune nouvelle entrée tant que le robot n'est pas actif.",
+                "▶ Reprendre, après avoir lu la cause de la pause.")
+        for symbol, why in self.paused_markets().items():
+            add("bloquant", f"{symbol} en pause", str(why), "▶ Reprendre")
+        if self.manual():
+            add("attention", "Mode autonome éteint",
+                "Le robot ne fait que proposer : aucune position ne s'ouvre sans votre clic.",
+                "Activez « Mode autonome » si vous voulez qu'il trade seul.")
+        now = self.now()
+        refus: dict[str, list] = {}
+        signaux = 0
+        gagne = (0, 0.0)
+        if self.journal is not None:
+            for r in self._j("refusals_since", now - 86400) or []:
+                cle = str(r["reason"]).split(" (")[0][:100]
+                refus.setdefault(cle, []).append(r["market"])
+            signaux = self._j("signals_since", now - 86400) or 0
+            gagne = self._j("trades_totals") or (0, 0.0)
+        for cle, marches in sorted(refus.items(), key=lambda kv: -len(kv[1]))[:3]:
+            add("attention", f"Refusé {len(marches)} fois en 24 h", cle)
+        if not any(i["niveau"] == "bloquant" for i in items):
+            if signaux:
+                add("info", "Rien ne bloque le robot",
+                    f"{signaux} signal(aux) vu(s) en 24 h ; il ouvre une position quand un signal passe "
+                    "tous les contrôles.")
+            else:
+                add("info", "Rien ne bloque le robot : il attend un signal",
+                    "Aucun signal en 24 h. C'est normal : sur Binance, les règles en donnent en moyenne "
+                    "0,6 par jour (mesure du 22/12/2026), de façon irrégulière.")
+        return {"peut_trader": not any(i["niveau"] == "bloquant" for i in items), "items": items,
+                "signaux_24h": int(signaux), "trades_fermes": gagne[0], "gain_net": round(gagne[1], 2)}
 
     def _announce_locks(self) -> None:
         """Dit quel verrou bloque les entrées réelles, au démarrage puis à chaque changement."""

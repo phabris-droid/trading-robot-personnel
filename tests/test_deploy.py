@@ -116,6 +116,20 @@ def test_every_github_action_is_pinned_by_commit_sha():
         [u for u in uses if not re.search(r"@[0-9a-f]{40}\b", u)]
 
 
+def test_external_surveillance_is_read_only_secretless_and_documented():
+    """27 déc. 2026 : surveillance externe de /health depuis GitHub. Lecture seule d'une page
+    publique : aucun secret, aucune permission, aucune action tierce, HTTPS exigé, URL en variable
+    (jamais écrite dans le dépôt)."""
+    wf = (ROOT / ".github" / "workflows" / "surveillance.yml").read_text(encoding="utf-8")
+    assert 'cron: "*/15 * * * *"' in wf and "permissions: {}" in wf
+    assert "secrets." not in wf and "uses:" not in wf
+    assert "vars.SURVEILLANCE_URL" in wf and "https://*)" in wf
+    assert "/health" in wf and "exit 1" in wf
+    assert not re.search(r"https://[a-z0-9.-]+\.[a-z]{2,}/health", wf)   # aucune adresse en dur
+    guide = (ROOT / "docs" / "EXPLOITATION.md").read_text(encoding="utf-8")
+    assert "SURVEILLANCE_URL" in guide and "Revenir à la version précédente" in guide
+
+
 def test_deploy_key_is_limited_to_a_forced_command_accepting_only_a_digest():
     """Audit sécurité n° 5 (décision : commande forcée) : la clé du pipeline n'ouvre aucun
     shell, l'utilisateur deploy n'a ni Docker ni .env, l'image est exigée par empreinte."""

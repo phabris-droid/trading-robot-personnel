@@ -1,0 +1,59 @@
+# Surveillance EXTERNE du robot en ligne (27 déc. 2026, demande du propriétaire).
+#
+# Pourquoi : le chien de garde et Telegram tournent DANS le VPS. Si le VPS tombe, plus rien ne
+# parle. Ici, un serveur de GitHub interroge /health depuis l'extérieur toutes les 15 minutes.
+# /health répond 503 quand le moteur est bloqué (aucun cycle depuis 5 min) : un échec ici veut
+# dire « robot injoignable ou bloqué ». GitHub envoie alors un e-mail d'échec de workflow.
+#
+# Réglage (une seule fois) : Settings → Secrets and variables → Actions → onglet « Variables »
+#   SURVEILLANCE_URL   adresse publique du tableau de bord, sans « /health » ni « / » final
+# Tant que la variable manque, le contrôle est sauté avec un avertissement (pas d'échec).
+#
+# Limites connues : GitHub peut retarder une tâche planifiée de quelques minutes ; les
+# planifications ne tournent que sur la branche par défaut du dépôt. Aucun secret, aucun ordre :
+# lecture seule d'une page publique.
+name: Surveillance
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: surveillance
+  cancel-in-progress: true
+
+jobs:
+  sante:
+    name: Le robot répond-il ? (/health)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Interroger /health depuis l'extérieur
+        env:
+          URL: ${{ vars.SURVEILLANCE_URL }}
+        run: |
+          if [ -z "$URL" ]; then
+            echo "::warning::Surveillance sautée : variable SURVEILLANCE_URL absente (voir l'en-tête de ce fichier)"
+            exit 0
+          fi
+          case "$URL" in
+            https://*) ;;
+            *) echo "::error::SURVEILLANCE_URL doit commencer par https://"; exit 1 ;;
+          esac
+          URL="${URL%/}"
+          # 3 essais espacés : une coupure réseau de quelques secondes ne doit pas déclencher d'alerte
+          for essai in 1 2 3; do
+            if reponse=$(curl -fsS --max-time 15 "$URL/health"); then
+              echo "Robot en ligne : $reponse"
+              echo "### ✅ Robot en ligne" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Essai $essai/3 sans réponse valide"
+            sleep 20
+          done
+          echo "::error title=Robot injoignable ou bloqué::/health ne répond pas correctement depuis l'extérieur (3 essais). Voir docs/EXPLOITATION.md, section « Le robot ne répond plus »."
+          echo "### 🚨 Robot injoignable ou bloqué" >> "$GITHUB_STEP_SUMMARY"
+          exit 1
