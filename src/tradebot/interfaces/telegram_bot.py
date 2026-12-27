@@ -1,5 +1,5 @@
 """Telegram (CDC §7, §8) — commandes acceptées UNIQUEMENT depuis TELEGRAM_OWNER_CHAT_ID :
-/statut /positions /trades /pnl /vie /rapport /news /agenda /audit /pret /pause /reprendre
+/statut /positions /trades /pnl /vie /pourquoi /rapport /news /agenda /audit /pret /pause /reprendre
 /tout_arreter (plus aucune entrée, rien n'est fermé) ; /urgence puis taper ARRÊT (60 s, même confirmation que le tableau de bord) ;
 /ouvrir <actif> [achat|vente] et /valider <suggestion>, puis /confirmer (60 s) ; /aide.
 
@@ -29,7 +29,7 @@ CONFIRM_WINDOW_S = 60
 # audit du 18 nov. : aucun aperçu de lien (un titre externe piégé ne s'affiche jamais en carte)
 NO_PREVIEW = LinkPreviewOptions(is_disabled=True)
 
-HELP = ("/statut /positions /trades /pnl /vie /rapport /news /agenda /audit /pret "
+HELP = ("/statut /positions /trades /pnl /vie /pourquoi /rapport /news /agenda /audit /pret "
         "/pause /reprendre /tout_arreter (plus aucune entrée, rien n'est fermé) "
         "/urgence (puis taper ARRÊT sous 60 s) "
         "/ouvrir <actif> [achat|vente] /valider <S…> (puis /confirmer sous 60 s) "
@@ -97,6 +97,8 @@ class Commands:
                      f"({p['trades_7j']} trades, réussite {rate})")
         elif cmd == "/vie":
             reply = reports.life_message(e)
+        elif cmd == "/pourquoi":
+            reply = reports.pourquoi_message(e)
         elif cmd == "/rapport":
             reply = reports.morning_report(e, self.news, self.ai)
         elif cmd == "/news":

@@ -336,3 +336,39 @@ def advisors_message(engine, now: float) -> str:
                      f"{'refus qu il aurait faits' if in_shadow else 'entrées bloquées'}")
     lines.append("La valeur de chaque blocage est mesurée dans l'audit du dimanche.")
     return "\n".join(lines)
+
+
+# Mesure du 22/12/2026 (docs/RAPPORT_PROJET_2026-12-22.md §10) : les six règles en service rejouées sur
+# 62 mois de bougies d'1 h, frais compris. Texte FIXE et daté : à refaire si une règle change.
+BILAN_REGLES = {
+    "date": "22/12/2026",
+    "lignes": [
+        "Les 6 règles du robot ont toutes perdu sur 5 ans d'historique (facteur de profit de 0,71 à 0,98 ; "
+        "il faut plus de 1 pour gagner), soit environ −20 $ par an sur 600 $.",
+        "Plus le robot trade, plus il paie de frais : chaque trade coûte, et la règle de BTC en prend 12 par mois.",
+        "Les agents spécialistes (revue trading et cybersécurité) rendent le robot plus sûr à modifier : "
+        "ils ne changent ni ses règles ni son gain.",
+        "Seul un résultat réel confirmé (400 trades, critères de docs/CRITERES_ESSAI_A_BLANC.md) prouvera un gain.",
+    ],
+}
+
+
+def pourquoi_message(engine) -> str:
+    """27 déc. : « pourquoi le robot ne trade pas » + bilan, envoyé sur Telegram (/pourquoi) et plus
+    affiché sur le tableau de bord. Lecture seule : aucune action, aucun secret."""
+    p = engine.pourquoi()
+    items = p.get("items", [])
+    bloque = any(i.get("niveau") == "bloquant" for i in items)
+    lines = ["Pourquoi le robot ne trade pas" if bloque else "État du robot : prêt à trader"]
+    mots = {"bloquant": "BLOQUE", "attention": "À SAVOIR"}
+    for i in items:
+        lines.append(f"\n[{mots.get(i.get('niveau'), 'INFO')}] {i.get('titre', '')}")
+        if i.get("detail"):
+            lines.append(str(i["detail"]))
+        if i.get("action"):
+            lines.append(f"À faire : {i['action']}")
+    gain = p.get("gain_net", 0.0) or 0.0
+    lines.append(f"\nLe robot gagne-t-il de l'argent ? Réel depuis le début : "
+                 f"{p.get('trades_fermes', 0)} trade(s) fermé(s), gain net {gain:+.2f} $. "
+                 f"Mesure du {BILAN_REGLES['date']} : " + " ".join(BILAN_REGLES["lignes"]))
+    return "\n".join(lines)

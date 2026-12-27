@@ -124,8 +124,10 @@ def test_external_surveillance_is_read_only_secretless_and_documented():
     assert 'cron: "*/15 * * * *"' in wf and "permissions: {}" in wf
     assert "secrets." not in wf and "uses:" not in wf
     assert "vars.SURVEILLANCE_URL" in wf and "https://*)" in wf
-    assert "/health" in wf and "exit 1" in wf
-    assert not re.search(r"https://[a-z0-9.-]+\.[a-z]{2,}/health", wf)   # aucune adresse en dur
+    assert "exit 1" in wf and "200|401)" in wf
+    # /health est caché d'Internet (nginx, règle S13) : jamais interrogé depuis l'extérieur
+    assert '"$URL/health"' not in wf
+    assert not re.search(r"https://[a-z0-9.-]+\.[a-z]{2,}", wf.replace("https://*)", ""))  # aucune adresse en dur
     guide = (ROOT / "docs" / "EXPLOITATION.md").read_text(encoding="utf-8")
     assert "SURVEILLANCE_URL" in guide and "Revenir à la version précédente" in guide
 

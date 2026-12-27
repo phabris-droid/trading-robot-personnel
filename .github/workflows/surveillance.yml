@@ -1,17 +1,18 @@
 # Surveillance EXTERNE du robot en ligne (27 déc. 2026, demande du propriétaire).
 #
 # Pourquoi : le chien de garde et Telegram tournent DANS le VPS. Si le VPS tombe, plus rien ne
-# parle. Ici, un serveur de GitHub interroge /health depuis l'extérieur toutes les 15 minutes.
-# /health répond 503 quand le moteur est bloqué (aucun cycle depuis 5 min) : un échec ici veut
-# dire « robot injoignable ou bloqué ». GitHub envoie alors un e-mail d'échec de workflow.
+# parle. Ici, un serveur de GitHub interroge la page du tableau de bord depuis l'extérieur toutes
+# les 15 minutes. Un échec veut dire « serveur, nginx ou conteneur injoignable » ; GitHub envoie
+# alors un e-mail d'échec de workflow. (/health reste caché d'Internet, règle S13 : le moteur
+# lui-même est surveillé par Healthchecks.io.)
 #
 # Réglage (une seule fois) : Settings → Secrets and variables → Actions → onglet « Variables »
 #   SURVEILLANCE_URL   adresse publique du tableau de bord, sans « /health » ni « / » final
 # Tant que la variable manque, le contrôle est sauté avec un avertissement (pas d'échec).
 #
 # Limites connues : GitHub peut retarder une tâche planifiée de quelques minutes ; les
-# planifications ne tournent que sur la branche par défaut du dépôt. Aucun secret, aucun ordre :
-# lecture seule d'une page publique.
+# planifications ne tournent QUE sur la branche par défaut du dépôt (à régler sur « prod », voir
+# docs/EXPLOITATION.md). Aucun secret, aucun ordre : lecture seule d'une page publique.
 name: Surveillance
 
 on:
@@ -44,16 +45,22 @@ jobs:
             *) echo "::error::SURVEILLANCE_URL doit commencer par https://"; exit 1 ;;
           esac
           URL="${URL%/}"
+          # /health n'est volontairement PAS exposé sur Internet (règle S13 : nginx répond 404).
+          # On contrôle donc la page d'accueil : 401 (identifiants demandés) ou 200 = le serveur,
+          # nginx et le conteneur du tableau de bord répondent. Le battement de cœur du moteur,
+          # lui, est surveillé par Healthchecks.io (voir docs/EXPLOITATION.md).
           # 3 essais espacés : une coupure réseau de quelques secondes ne doit pas déclencher d'alerte
           for essai in 1 2 3; do
-            if reponse=$(curl -fsS --max-time 15 "$URL/health"); then
-              echo "Robot en ligne : $reponse"
-              echo "### ✅ Robot en ligne" >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            echo "Essai $essai/3 sans réponse valide"
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "$URL/" || true)
+            case "$code" in
+              200|401)
+                echo "Tableau de bord en ligne (HTTP $code)"
+                echo "### ✅ Tableau de bord en ligne (HTTP $code)" >> "$GITHUB_STEP_SUMMARY"
+                exit 0 ;;
+            esac
+            echo "Essai $essai/3 : réponse inattendue (HTTP ${code:-aucune})"
             sleep 20
           done
-          echo "::error title=Robot injoignable ou bloqué::/health ne répond pas correctement depuis l'extérieur (3 essais). Voir docs/EXPLOITATION.md, section « Le robot ne répond plus »."
+          echo "::error title=Robot injoignable::la page du tableau de bord ne répond pas depuis l'extérieur (3 essais). Voir docs/EXPLOITATION.md, section « Le robot ne répond plus »."
           echo "### 🚨 Robot injoignable ou bloqué" >> "$GITHUB_STEP_SUMMARY"
           exit 1

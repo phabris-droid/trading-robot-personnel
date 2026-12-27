@@ -183,12 +183,6 @@
   <ol id="propositions" class="events"></ol>
 </section>
 
-<section id="bloc-pourquoi" style="margin-top:14px">
-  <h2 id="pourquoi-titre">Pourquoi le robot ne trade pas</h2>
-  <ol id="pourquoi" class="events"></ol>
-  <p class="muted" id="pourquoi-bilan" style="margin:.6rem 0 0"></p>
-</section>
-
 <div class="kpis" id="capitaux"></div>
 
 <div class="cols">
@@ -381,23 +375,6 @@ function journal() {
     : `<li class="empty">aucun événement</li>`;
 }
 
-function pourquoi(s) {
-  const p = s.pourquoi || {items: []};
-  const bloque = p.items.some((i) => i.niveau === "bloquant");
-  $("pourquoi-titre").textContent = bloque ? "Pourquoi le robot ne trade pas" : "État du robot : prêt à trader";
-  $("pourquoi").innerHTML = p.items.map((i) => {
-    const chip = i.niveau === "bloquant" ? "error" : (i.niveau === "attention" ? "warning" : "info");
-    const mot = i.niveau === "bloquant" ? "bloque" : (i.niveau === "attention" ? "à savoir" : "info");
-    return `<li><div class="meta"><span class="chip ${chip}">${mot}</span><b>${txt(i.titre)}</b></div>` +
-      `<div class="msg">${txt(i.detail)}</div>` +
-      (i.action ? `<div class="muted">À faire : ${txt(i.action)}</div>` : "") + "</li>";
-  }).join("");
-  const b = s.bilan_regles || {lignes: []};
-  $("pourquoi-bilan").innerHTML = `<b>Le robot gagne-t-il de l'argent ?</b> Réel depuis le début : ` +
-    `${txt(p.trades_fermes ?? 0)} trade(s) fermé(s), gain net ${txt(signe(p.gain_net ?? 0))} $. ` +
-    `Mesure du ${txt(b.date)} : ` + b.lignes.map((l) => txt(l)).join(" ");
-}
-
 let marches = [];
 function regles(s) {
   const causes = s.causes || [], sugg = s.suggestions || [];
@@ -574,7 +551,6 @@ async function charger() {
       [3, 4, 5, 6, 7]);
 
     regles(s);
-    pourquoi(s);
     propositions(s);
     cours(s);
     donneesBougies = s.bougies || {};

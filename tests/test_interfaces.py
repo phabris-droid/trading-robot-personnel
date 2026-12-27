@@ -363,36 +363,31 @@ def test_binance_wallets_are_shown_but_never_counted_as_capital(client, engine):
     assert "Portefeuille " in client.get("/", auth=GOOD).text
 
 
-def test_dashboard_explains_why_the_robot_does_not_trade_money_not_on_spot(client, engine):
-    """26 déc. : 48,44 $ chez Binance mais 0 $ en USDT sur le Spot -> le robot refusait tout sans
-    que le tableau de bord ne le dise."""
+def test_pourquoi_is_sent_on_telegram_and_no_longer_shown_on_the_dashboard(client, engine, clock):
+    """26 déc. : 48,44 $ chez Binance mais 0 $ en USDT sur le Spot -> le robot refusait tout.
+    27 déc. (propriétaire) : l'explication n'est plus sur le tableau de bord, elle part sur Telegram."""
     engine.brokers["binance"] = object()
     engine.equity.pop("binance", None)
     engine.wallets["binance"] = {"Spot": 0.0, "Earn": 48.44}
     s = client.get("/api/state", auth=GOOD).json()
-    p = s["pourquoi"]
-    assert p["peut_trader"] is False
-    argent = [i for i in p["items"] if "pas disponible" in i["titre"]]
-    assert argent and argent[0]["niveau"] == "bloquant"
-    assert "48.44" in argent[0]["detail"] and "0.00 $ en USDT sur le Spot" in argent[0]["detail"]
-    assert "Spot" in argent[0]["action"]
+    assert "pourquoi" not in s and "bilan_regles" not in s
     page = client.get("/", auth=GOOD).text
-    assert "Pourquoi le robot ne trade pas" in page and "Le robot gagne-t-il de l'argent" in page
-
-
-def test_dashboard_shows_the_measured_profitability_without_promising_a_gain(client, engine):
-    s = client.get("/api/state", auth=GOOD).json()
-    texte = " ".join(s["bilan_regles"]["lignes"])
-    assert s["bilan_regles"]["date"] == "22/12/2026"
+    assert "Pourquoi le robot ne trade pas" not in page and "pourquoi-bilan" not in page
+    cmd = Commands(engine, OWNER, clock=lambda: clock["now"])
+    texte = "\n".join(cmd.handle(OWNER, "/pourquoi"))
+    assert "Pourquoi le robot ne trade pas" in texte and "[BLOQUE]" in texte
+    assert "48.44" in texte and "0.00 $ en USDT sur le Spot" in texte
+    assert "Le robot gagne-t-il de l'argent" in texte and "0 trade(s) fermé(s)" in texte
     assert "perdu" in texte and "0,71" in texte and "ne changent ni ses règles ni son gain" in texte
-    assert s["pourquoi"]["trades_fermes"] == 0 and s["pourquoi"]["gain_net"] == 0.0
+    assert cmd.handle("999", "/pourquoi") == []        # seul le propriétaire reçoit la réponse
+    assert "/pourquoi" in "\n".join(cmd.handle(OWNER, "/inconnue"))
 
 
 def test_dashboard_groups_the_recent_refusals_and_counts_signals(client, engine, journal, clock):
     journal.save_decision("BTCUSDT", 1, "moteur", True, "capital non confirmé récemment (il y a 1 s)")
     journal.save_decision("BTCUSDT", 2, "moteur", True, "capital non confirmé récemment (il y a 9 s)")
     journal.save_decision("ETHUSDT", 3, "pause", True, "plancher : baisse de 100 %")
-    p = client.get("/api/state", auth=GOOD).json()["pourquoi"]
+    p = engine.pourquoi()
     groupes = {i["detail"]: i["titre"] for i in p["items"] if i["titre"].startswith("Refusé")}
     assert groupes["capital non confirmé récemment"] == "Refusé 2 fois en 24 h"
     assert groupes["plancher : baisse de 100 %"] == "Refusé 1 fois en 24 h"
