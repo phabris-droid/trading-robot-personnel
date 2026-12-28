@@ -1,0 +1,47 @@
+# Socle du mode RÉEL — modèle à copier sur le VPS en /opt/tradebot/socle/socle_reel.yaml
+#
+#   sudo install -d -m 755 -o root -g root /opt/tradebot/socle
+#   sudo install -m 644 -o root -g root socle_reel.exemple.yaml /opt/tradebot/socle/socle_reel.yaml
+#
+# Le robot LIT ce fichier (dossier monté en lecture seule dans le conteneur) et ne peut jamais
+# l'écrire. Tant qu'il n'est pas REMPLI, le robot n'ouvre AUCUNE nouvelle position en réel, par
+# aucun chemin (signal, bouton autonome, proposition validée, /ouvrir, tableau de bord). Les
+# positions déjà ouvertes restent gérées (stops, sorties).
+#
+# « Rempli » = les résultats de l'essai à blanc ci-dessous respectent tous les critères de
+# docs/CRITERES_ESSAI_A_BLANC.md (section 3) ET le propriétaire a écrit son autorisation.
+# Cet exemple est volontairement NON rempli : il bloque le réel.
+version: 1
+
+# Seuils : le fichier peut être PLUS strict que les critères figés, jamais moins strict
+# (les valeurs ci-dessous sont les planchers ; une valeur plus laxiste est ignorée).
+criteres:
+  trades_fermes_minimum: 400
+  gain_moyen_minimum_r: 0.05
+  t_minimum: 2.0
+  hasard_maximum: 0.10
+  baisse_maximale_usd_maximum: 10.0
+  gain_annuel_minimum_usd: 5.0
+
+# Résultats de l'essai à blanc, saisis PAR LE PROPRIÉTAIRE après lecture du bilan final
+# (python -m research.experiments.suivi). Jamais un backtest.
+resultats_essai:
+  trades_fermes: 0
+  gain_moyen_r: 0.0
+  t: 0.0
+  hasard: 1.0
+  baisse_maximale_usd: 0.0
+  gain_annuel_usd: 0.0
+  gain_positif_avec_frais_doubles: false
+  meilleur_que_acheter_garder_btc: false
+
+# Le passage en réel n'est jamais automatique : même des résultats parfaits ne suffisent pas.
+autorisation:
+  reel_autorise: false
+  autorise_le: ""            # AAAA-MM-JJ, à remplir avec reel_autorise: true
+
+# Arrêt du réel : si la perte cumulée des trades fermés depuis `reel_depuis` atteint cette
+# somme, plus aucune nouvelle entrée (message Telegram).
+limite_perte:
+  perte_totale_max_usd: 10
+  reel_depuis: "2026-12-14"  # AAAA-MM-JJ (UTC) : début du réel

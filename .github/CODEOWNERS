@@ -1,0 +1,11 @@
+# Propriétaire des fichiers sensibles : toute modification de ces chemins demande son avis
+# (à activer dans Settings → Branches → « Require review from Code Owners »).
+* @phabris-droid
+/.github/ @phabris-droid
+/deploy/ @phabris-droid
+/config/ @phabris-droid
+/src/tradebot/risk/ @phabris-droid
+/src/tradebot/brokers/ @phabris-droid
+/src/tradebot/engine.py @phabris-droid
+/Dockerfile @phabris-droid
+/docker-compose*.yml @phabris-droid
