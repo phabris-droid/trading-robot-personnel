@@ -225,3 +225,13 @@ def test_owner_decision_safety_stop_at_10_pct_drawdown():
     from tradebot.settings import load_settings
 
     assert load_settings(env={}).risk.max_drawdown_pct == 10.0
+
+
+def test_capital_com_is_disabled_for_now_and_only_binance_connects():
+    """28 déc. (propriétaire) : Capital.com non alimenté, désactivé « pour l'instant ». Aucune connexion,
+    donc plus de refus « capital non confirmé » pour EURUSD, GBPUSD, GOLD ; Binance reste connecté."""
+    from tradebot.__main__ import _connectors
+
+    s = load_settings("config/config.yaml", env={})
+    assert s.platforms.capital.enabled is False and s.platforms.binance.enabled is True
+    assert list(_connectors(s, None, {})) == ["binance"]

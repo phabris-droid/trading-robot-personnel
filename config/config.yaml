@@ -11,7 +11,7 @@ platforms:
     market_data_url: https://api.binance.com     # les prix pour décider viennent du vrai marché
     stop_limit_offset_pct: 0.5
   capital:
-    enabled: true
+    enabled: false                   # 28 déc. (propriétaire) : non alimenté, désactivé « pour l'instant »
     url_demo: https://demo-api-capital.backend-capital.com
     url_live: https://api-capital.backend-capital.com
     keepalive_minutes: 5
