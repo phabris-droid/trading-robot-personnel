@@ -29,19 +29,19 @@ strategies:
     ema_fast: 20
     ema_slow: 50
     ema_filter: 200
-    adx_min: 20
+    adx_min: 15                    # 28 déc. (propriétaire) : 20 → 15, signaux plus fréquents
     stop_atr: 2.0
     target_atr: 3.0
   mean_reversion:
     rsi_period: 14
-    rsi_entry: 30
+    rsi_entry: 35                  # 28 déc. (propriétaire) : 30 → 35
     rsi_exit: 55
     bb_period: 20
     bb_std: 2.0
-    adx_max: 25
+    adx_max: 30                    # 28 déc. (propriétaire) : 25 → 30
     stop_atr: 1.5
   breakout:
-    lookback: 20
+    lookback: 12                   # 28 déc. (propriétaire) : 20 → 12
     atr_ratio_min: 0.8
     atr_mean_period: 50
     stop_atr: 2.0

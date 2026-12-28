@@ -110,3 +110,13 @@ Ne change ni stratégie, ni signal, ni stop, ni limite de perte. Ne garantit auc
   lui-même `docker-compose.prod.yml` et le dossier `/opt/tradebot/socle` sur le VPS.
 - Essais à blanc : seul le suivi aux critères gelés compte ; les autres sont des doublons à fermer
   (décision du propriétaire en attente).
+
+## DÉCISION DU PROPRIÉTAIRE (28 déc.) : règles de signal élargies pour que le robot prenne position
+- Demande explicite du propriétaire, qui lève pour cette fois sa consigne « ne change aucun réglage de signal ».
+- Quatre valeurs de `config/config.yaml`, choisies d'avance, NON optimisées sur l'historique (règle 8) :
+  breakout.lookback 20 → 12 ; trend_ema.adx_min 20 → 15 ; mean_reversion.rsi_entry 30 → 35 ;
+  mean_reversion.adx_max 25 → 30. Stops, objectifs, sorties, taille et verrous inchangés.
+- Effet mesuré (12 derniers mois, signaux bruts/mois) : BTC 23,2 → 30,5 ; ETH 2,2 → 3,7 ; SOL 4,9 → 19,2.
+- Aucune mesure de rentabilité de ces nouvelles valeurs : les six règles d'origine perdaient déjà sur 5 ans
+  (≈ −20 $/an sur 600 $) ; plus de signaux = plus de frais. Perte totale plafonnée à 10 $ (inchangée).
+- Les réglages sont partagés avec les marchés Capital.com (non alimentés).
