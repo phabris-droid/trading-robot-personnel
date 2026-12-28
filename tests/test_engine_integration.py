@@ -1467,3 +1467,20 @@ def test_autonomous_robot_opens_every_market_with_its_stop_in_live(tmp_path):
     # décision du propriétaire (14 déc.) : en autonomie, la validation ne bloque plus
     assert broker.open_calls and eng.proposals() == []
     assert all(pos["stop"] > 0 for pos in broker.pos.values())
+
+
+def test_opening_alert_gives_entry_stop_and_target(tmp_path):
+    """28 déc. (propriétaire) : l'alerte d'ouverture (Telegram) donne le prix d'entrée, le stop et l'objectif."""
+    broker = FakeBroker(DATA)
+    eng, _journal, alerts = _engine(tmp_path, broker)
+    for _ in range(500):
+        eng.cycle()
+        broker.i += 1
+        if broker.open_calls:
+            break
+    assert broker.open_calls, "le scénario doit produire une entrée"
+    ouvertures = [m for _lvl, m in alerts if "position ouverte" in m]
+    assert ouvertures
+    msg = ouvertures[0]
+    assert "achat" in msg or "vente" in msg
+    assert "entrée ≈ " in msg and "stop " in msg and "objectif " in msg

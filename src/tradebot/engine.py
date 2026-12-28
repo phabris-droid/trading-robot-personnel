@@ -1030,8 +1030,12 @@ class Engine:
                             strategy=market.strategy, alert=self.alert)
         if result.status == "opened":
             warning = self._validation_warning(symbol)
+            # 28 déc. (propriétaire) : prix d'entrée, stop et objectif dans l'alerte Telegram
+            # (le prix d'entrée est celui du signal ; l'exécution peut différer de quelques centièmes)
+            sens = "achat" if sig.side == "buy" else "vente"
             self.alert("warning" if warning else "info",
-                       f"{symbol} : position ouverte ({sig.reason})"
+                       f"{symbol} : position ouverte ({sig.reason}) — {sens} {qty:.6g} · "
+                       f"entrée ≈ {sig.entry:.6g} · stop {sig.stop:.6g} · objectif {sig.target:.6g}"
                        + (f" — ATTENTION, {warning}" if warning else ""))
         elif result.status == "unprotected":
             self._pause(symbol, f"position {result.position_id} à vérifier ({result.reason})")
