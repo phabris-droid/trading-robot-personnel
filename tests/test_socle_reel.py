@@ -458,3 +458,22 @@ def test_the_lock_is_explained_in_statut_and_health(tmp_path):
 def test_statut_says_so_when_the_socle_is_filled(tmp_path):
     moteur, _b, _j, _a = _live(tmp_path, _ecrire(tmp_path, _rempli()))
     assert "Entrées réelles : autorisées" in reports.status_message(moteur)
+
+
+def test_empty_capital_platform_does_not_block_when_binance_has_capital(tmp_path):
+    """28 déc. : seul Binance est alimenté. Capital.com à 0 $ ne doit pas faire dire « le robot ne
+    trade pas » alors que Binance a du capital (règle 5 : une plateforme vide ne gêne pas les autres)."""
+    moteur, _b, _j, _a = _sans_socle(tmp_path, reel_depuis="2026-12-22")
+    moteur.brokers["binance"] = moteur.brokers.get("binance") or object()
+    moteur.brokers["capital"] = object()
+    moteur.equity["binance"] = 48.42
+    p = moteur.pourquoi()
+    capital = [i for i in p["items"] if "Capital.com" in i["titre"]]
+    assert capital and capital[0]["niveau"] == "attention"
+    assert "Binance" in capital[0]["detail"] and "n'empêche pas" in capital[0]["detail"]
+    assert p["peut_trader"] is True
+    # sans aucun capital nulle part, la même situation reste bloquante
+    moteur.equity.pop("binance")
+    p = moteur.pourquoi()
+    assert p["peut_trader"] is False
+    assert all(i["niveau"] == "bloquant" for i in p["items"] if "aucun capital lu" in i["titre"])

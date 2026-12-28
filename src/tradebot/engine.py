@@ -683,20 +683,28 @@ class Engine:
             items.append({"niveau": niveau, "titre": titre, "detail": detail, "action": action})
 
         labels = {"binance": "Binance", "capital": "Capital.com"}
+        # 28 déc. (propriétaire : seul Binance est alimenté) : une plateforme sans capital ne BLOQUE le
+        # robot que si aucune autre n'a de capital confirmé ; sinon elle est seulement signalée
+        # (règle 5 : une plateforme vide n'empêche jamais de gérer ni de trader les autres).
+        avec_capital = [n for n in self.brokers if self.equity.get(n)
+                        and any(m.enabled and m.platform == n for m in self.settings.markets)]
         for name in self.brokers:
             marches = [m.symbol for m in self.settings.markets if m.enabled and m.platform == name]
             if not marches or self.equity.get(name):
                 continue
+            autres = [labels.get(n, n) for n in avec_capital]
+            niveau = "attention" if autres else "bloquant"
+            suite = (f" Cela n'empêche pas le robot de trader sur {', '.join(autres)}." if autres else "")
             nom = labels.get(name, name)
             wallets = dict(self.wallets.get(name) or {})
             total = sum(wallets.values())
             spot = float(wallets.get("Spot", 0.0))
             if total > 0.01:
                 ailleurs = ", ".join(f"{k} {v:.2f} $" for k, v in wallets.items() if k != "Spot")
-                add("bloquant", f"{nom} : l'argent n'est pas disponible pour trader",
+                add(niveau, f"{nom} : l'argent n'est pas disponible pour trader",
                     f"{total:.2f} $ au total, mais {spot:.2f} $ en USDT sur le Spot"
                     + (f" (ailleurs : {ailleurs})" if ailleurs else "")
-                    + f". Le robot ne trade qu'avec le Spot : {', '.join(marches)} sont refusés.",
+                    + f". Le robot ne trade qu'avec le Spot : {', '.join(marches)} sont refusés." + suite,
                     ((f"Le robot remettra lui-même l'argent d'Earn flexible sur le Spot "
                       f"(plafond {self.settings.engine.rapatrier_earn_plafond_usd:g} $), quand il est "
                       "actif, autonome et sans position ouverte. S'il n'y arrive pas : transférez à la "
@@ -706,9 +714,10 @@ class Engine:
                     + "Désactivez aussi la souscription automatique Earn." if name == "binance" else
                     "Alimentez le compte ou transférez les fonds vers le compte de trading.")
             else:
-                add("bloquant", f"{nom} : aucun capital lu",
-                    f"0 $ disponible : {', '.join(marches)} ne peuvent pas être tradés.",
-                    "Alimentez le compte, ou vérifiez la clé API.")
+                add(niveau, f"{nom} : aucun capital lu",
+                    f"0 $ disponible : {', '.join(marches)} ne peuvent pas être tradés." + suite,
+                    "Alimentez le compte, ou vérifiez la clé API." if not autres else
+                    "Rien à faire si vous ne comptez pas trader ces marchés.")
         for v in self.verrous():
             add("bloquant", f"Verrou : {v['verrou']}", v["raison"])
         status = self.status()
